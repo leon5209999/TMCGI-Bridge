@@ -1,0 +1,7 @@
+{
+  "required": true,
+  "package": "dev.leon.tmcgiue.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "client": ["LevelChunkMixin", "GameRendererMixin", "MinecraftMixin", "InputConstantsMixin", "SubmitNodeStorageMixin", "ParticleEngineMixin", "OptionsScreenMixin", "FrontendRenderPassMixin", "FrontendCommandEncoderMixin", "WindowAccessor", "WindowMixin", "TextInputManagerAccessor", "BiomeManagerAccessor", "ChunkMapInvoker", "ProtoChunkTicksMixin", "FramerateLimitTrackerMixin", "ParticleMixin", "SingleQuadParticleMixin", "QuadParticleRenderStateMixin", "EntityRenderDispatcherMixin", "BlockEntityRenderDispatcherMixin"],
+  "injectors": { "defaultRequire": 1 }
+}

@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "id": "geckolib_tmcgi",
+  "version": "${version}",
+  "name": "GeckoLib for TMCGI",
+  "description": "Shows every GeckoLib entity in the TMCGI renderer as a skeleton (TMCGI's rig API): the meshes are sent once, then only the bones' matrices every frame. A translator: it changes nothing in GeckoLib or TMCGI while TMCGI's renderer is off. Requires TMCGI API v1+ (TMCGI 0.3.0 or newer).",
+  "authors": ["Leon Li"],
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": {
+    "tmcgi": ["dev.leon.tmcgi.geckolib.GeckoLibTranslator"]
+  },
+  "mixins": ["geckolib_tmcgi.mixins.json"],
+  "depends": {
+    "fabricloader": ">=0.19.5",
+    "minecraft": "~26.3",
+    "java": ">=25",
+    "fabric-api": "*"
+  },
+  "suggests": {
+    "tmcgi_ue_bridge": "*",
+    "geckolib": ">=5.5.7"
+  }
+}

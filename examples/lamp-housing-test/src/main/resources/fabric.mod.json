@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "id": "tmcgi_lamp_test",
+  "version": "${version}",
+  "name": "TMCGI API Test Suite",
+  "description": "Test fixture for every TMCGI API primitive. Requires TMCGI API v1+ (TMCGI 0.3.0 or newer).",
+  "authors": ["Leon Li"],
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": { "client": ["dev.leon.tmcgi.lamp.MonitorHud"], "tmcgi": ["dev.leon.tmcgi.lamp.LampTest"] },
+  "depends": { "fabricloader": ">=0.19.5", "minecraft": "~26.3", "java": ">=25", "fabric-api": "*" },
+  "suggests": { "tmcgi_ue_bridge": "*" }
+}

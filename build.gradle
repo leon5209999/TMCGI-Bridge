@@ -1,0 +1,82 @@
+plugins {
+    id 'net.fabricmc.fabric-loom' version "${loom_version}"
+}
+
+group = project.maven_group
+version = project.mod_version
+
+base { archivesName = project.archives_base_name }
+
+repositories { mavenCentral() }
+
+dependencies {
+    minecraft "com.mojang:minecraft:${project.minecraft_version}"
+    implementation "net.fabricmc:fabric-loader:${project.loader_version}"
+    implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+}
+
+processResources {
+    inputs.property 'version', project.version
+    filesMatching('fabric.mod.json') { expand 'version': project.version }
+}
+
+jar {
+    // The bridge is MIT licensed: the license goes into the jar, as Fabric mods usually do.
+    from('LICENSE') { rename { "${it}_${project.base.archivesName.get()}" } }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.release = 25
+    options.encoding = 'UTF-8'
+}
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_25
+    targetCompatibility = JavaVersion.VERSION_25
+    withSourcesJar()
+}
+
+sourceSets {
+    housingCheck {
+        compileClasspath = sourceSets.main.output + sourceSets.main.compileClasspath.filter {
+            it.name.startsWith('log4j-') || it.name.startsWith('slf4j-api-')
+        }
+        runtimeClasspath = output + compileClasspath
+    }
+}
+
+def lightHousingTest = tasks.register('lightHousingTest', JavaExec) {
+    group = 'verification'
+    description = 'Checks model-attached lights and their emitted frames without launching Minecraft.'
+    dependsOn housingCheckClasses
+    classpath = sourceSets.housingCheck.runtimeClasspath
+    mainClass = 'dev.leon.tmcgiue.core.LightHousingTest'
+}
+tasks.named('check') { dependsOn lightHousingTest }
+
+def blockLightColorTest = tasks.register('blockLightColorTest', JavaExec) {
+    group = 'verification'
+    description = 'Checks translator block light colours, priority and fallback.'
+    dependsOn housingCheckClasses
+    classpath = sourceSets.housingCheck.runtimeClasspath
+    mainClass = 'dev.leon.tmcgiue.core.BlockLightColorTest'
+}
+tasks.named('check') { dependsOn blockLightColorTest }
+
+def rigTest = tasks.register('rigTest', JavaExec) {
+    group = 'verification'
+    description = 'Checks rigs and rig instances: the matrix chain, commits, hiding, entity anchors and lights on bones.'
+    dependsOn housingCheckClasses
+    classpath = sourceSets.housingCheck.runtimeClasspath
+    mainClass = 'dev.leon.tmcgiue.core.RigTest'
+}
+tasks.named('check') { dependsOn rigTest }
+
+def apiRangeTest = tasks.register('apiRangeTest', JavaExec) {
+    group = 'verification'
+    description = 'Checks API version ranges: parsing, overlap with the supported range, and active or inactive translators.'
+    dependsOn housingCheckClasses
+    classpath = sourceSets.housingCheck.runtimeClasspath
+    mainClass = 'dev.leon.tmcgiue.core.ApiRangeTest'
+}
+tasks.named('check') { dependsOn apiRangeTest }

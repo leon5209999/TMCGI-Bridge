@@ -1,0 +1,13 @@
+{
+  "required": false,
+  "minVersion": "0.8",
+  "package": "dev.leon.tmcgi.litematica.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "client": [
+    "ChunkRendererSchematicMixin",
+    "WorldRendererSchematicMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 0
+  }
+}

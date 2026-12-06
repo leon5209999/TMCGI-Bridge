@@ -1,0 +1,13 @@
+{
+  "required": false,
+  "minVersion": "0.8",
+  "package": "dev.leon.tmcgi.geckolib.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "client": [
+    "CuboidGeoBoneMixin",
+    "RenderPassInfoMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 0
+  }
+}

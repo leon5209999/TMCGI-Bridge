@@ -1,0 +1,55 @@
+---
+name: tmcgi-translator
+metadata:
+  tmcgi-api: v1
+description: (TMCGI API v1) Write a TMCGI translator — a small Fabric mod that makes another Minecraft mod's visuals (entities, machines, effects, lights, fluids, weather, outlines, picture-in-picture screens) show correctly in the TMCGI Unreal Engine renderer, using only TMCGI's public API. Use when asked to adapt, support, port or fix a mod "for TMCGI", or when something a mod draws is missing or wrong in the TMCGI renderer.
+---
+
+# TMCGI translator
+
+> **Written for TMCGI API protocol v1.** Check the running TMCGI's API (`/tmcgi inspect` writes `tmcgi_api_version` and `tmcgi_api_supported`, or `TmcgiApi.VERSION` in the source). If it is newer than v1, this skill may not know the newest primitives — read the API's Javadoc for what was added; everything written here still holds, as the API is backward compatible.
+
+TMCGI shows Minecraft through an Unreal Engine renderer. The TMCGI Bridge mod captures what Minecraft draws and sends it to the renderer. Most mods work without help; some draw in ways the Bridge cannot capture, or capture badly. A **translator** is a separate Fabric mod that fills that gap through the Bridge's public API (`dev.leon.tmcgiue.api`). It never changes the target mod or TMCGI.
+
+- Bridge source (MIT): https://github.com/leon5209999/TMCGI-Bridge
+- API package: https://github.com/leon5209999/TMCGI-Bridge/tree/main/src/main/java/dev/leon/tmcgiue/api — the Javadoc there is the source of truth for every signature. This skill explains *when* and *why*; read the Javadoc for *exactly how*.
+- Example translators: https://github.com/leon5209999/TMCGI-Bridge/tree/main/examples
+- The renderer is closed source. You cannot change it, add shaders or materials to it, or read its code. Everything goes through the API.
+
+## Hard rules
+
+1. **Only the `api` package.** Never import other TMCGI classes (`dev.leon.tmcgiue.core`, `dev.leon.tmcgiue.*`): they change between versions and Minecraft ports.
+2. **Declare the API version range.** Register with `registrar.translator(id, "v1+")` — the range of API versions the translator works with: `"vN+"` (vN and every later version; the normal choice, as the API is backward compatible) or `"vN-vM"` (only vN to vM, when you know it must not run on later ones). TMCGI checks the range against the versions it provides and leaves the translator inactive when they do not overlap. Write the same range for players in `fabric.mod.json`'s description and the README ("Requires TMCGI API v1+ (TMCGI 0.3.0 or newer)"). Do not declare TMCGI x.x.x versions.
+3. **Soft dependency.** TMCGI goes in `suggests`, never `depends`. The translator must load and do nothing when TMCGI (or the target mod) is absent.
+4. **Layering.** Mixins and anything that runs before the `tmcgi` entry point touch only Minecraft and the target mod. API classes are used only after TMCGI has called the entry point.
+5. **Do not cancel what you do not own.** Skip the target mod's own drawing only while `translator.active()` and `translator.rendererShowing()` are both true, and only for things whose claimant (`translator.claimant(channel, id)`) is this translator or nobody. Otherwise a translator of higher priority, a paused or switched-off translator, or Minecraft's own picture (used whenever the renderer is not connected) loses it.
+6. **Fail loud, fall back quietly.** Every case the translator leaves to TMCGI's own capture gets one grep-able log line with the reason. Catch errors and pass them to `translator.reportError(e)` — TMCGI then pauses the translator and captures its content again.
+7. **Prefer not to translate.** TMCGI's automatic capture is the fallback; a translator is an enhancement. Do the least that fixes the picture (a hook before a takeover, a look before a model).
+8. **Avoid mixins into TMCGI Bridge** (recommended, not required). Hook the target mod or Minecraft, not TMCGI. If the API lacks something, report it rather than patching TMCGI.
+
+## The process
+
+Work through the steps in order. Each step has an input and a written output; the next step starts from that output. Read the step's file before doing it.
+
+| Step | File | Input | Output |
+|---|---|---|---|
+| 1. Triage | [steps/1-triage.md](steps/1-triage.md) | The target mod (jar, docs) and a game with TMCGI + the mod | **Triage table**: every visible thing → no translation / adjust / look / translate / impossible, with the API to use |
+| 2. Investigate | [steps/2-investigate.md](steps/2-investigate.md) | The "translate" rows | Per row: how the mod draws it, and the hook point (class, method, every return path) |
+| 3. Scaffold | [steps/3-scaffold.md](steps/3-scaffold.md) | Hook points | A building translator project that registers and logs |
+| 4. Implement | [steps/4-implement.md](steps/4-implement.md) | Triage table + hook points | Code, one triage row at a time |
+| 5. Verify | [steps/5-verify.md](steps/5-verify.md) | The built translator in game | Passed checklist and a report for the user |
+
+Do not skip step 1. Most failed adaptations translate things TMCGI already shows, or miss the things it does not.
+
+## Reference (read when a step points to it)
+
+- [reference/design.md](reference/design.md) — how TMCGI and translators fit together, and the adaptation conventions.
+- [reference/api-guide.md](reference/api-guide.md) — every primitive: when to use it, cost, limits, a minimal snippet, link to its source.
+- [reference/renderer.md](reference/renderer.md) — what each primitive becomes in the renderer, and what the renderer cannot do.
+- [reference/diagnostics.md](reference/diagnostics.md) — `/tmcgi inspect`, `/tmcgi missed`, `/tmcgi translators`, log lines, `javap`.
+- [reference/pitfalls.md](reference/pitfalls.md) — mistakes real translators made.
+- [reference/examples.md](reference/examples.md) — the three example translators, what each shows.
+
+## Working without seeing the screen
+
+You usually cannot see the renderer's picture. Rely on machine-readable feedback: the JSON from `/tmcgi inspect` and `/tmcgi missed` (written to `<game dir>/tmcgi/latest-*.json`), the translator status line from `/tmcgi translators`, and `[TMCGI API] event=...` log lines. When something can only be judged by eye (colour, glow, shape), say exactly what the user should look at and what correct looks like, then ask.

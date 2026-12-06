@@ -1,0 +1,17 @@
+package dev.leon.tmcgiue.mixin;
+
+import net.minecraft.server.level.ChunkMap;
+import net.minecraft.world.level.chunk.ChunkAccess;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.gen.Invoker;
+
+/**
+ * Terrain preloading writes a chunk it generated at once (ChunkPreloader), with the method the game's unloading writes chunks with. Waiting for the game to unload
+ * it does not work: a chunk stays loaded while a ticket within about 8 chunks keeps it (the chunk levels around a FEATURES ticket), and the preloading's next chunks are its neighbours.
+ */
+@Mixin(ChunkMap.class)
+public interface ChunkMapInvoker {
+    /** Server thread only. Writes the chunk to the storage (in the region file at the next flush) when it has changes; false when there was nothing to write. */
+    @Invoker("save")
+    boolean tmcgiue$save(ChunkAccess chunk);
+}

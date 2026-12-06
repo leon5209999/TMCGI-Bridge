@@ -1,0 +1,51 @@
+# Pitfalls
+
+Mistakes real translators made, roughly by how much damage they did. Check your translator against each.
+
+## Loading and dependencies
+
+1. **API classes loaded without TMCGI.** A mixin or a `client` entry point that references `dev.leon.tmcgiue.api` crashes the game when TMCGI is not installed. Mixins feed a collector that only knows Minecraft and target-mod types; only code reached from the `tmcgi` entry point uses the API.
+2. **Target-mod classes in the entry point.** If the target mod is optional, the entry point class must load without it: check `FabricLoader.isModLoaded(...)` first and keep its classes in other classes.
+3. **Registering too early.** The `tmcgi` entry point is called at `CLIENT_STARTED`, after every mod initialised. Do not try to use the API from your own `onInitializeClient`.
+4. **Hard dependency on TMCGI.** `depends` instead of `suggests` makes the translator (and the game) refuse to start without TMCGI.
+
+## Hooks into the target mod
+
+5. **Silent mixins.** `@Pseudo`, string targets and `require = 0` keep the game running when the target mod changes, but a hook that never fires makes the translator do nothing, with no error. Count hits; log once when content is on screen and the hook has not fired.
+6. **Early returns.** A method may return before doing its work (a cancelled build task, an empty section, a disabled option). Hooking only the final `RETURN` can publish an empty result and wipe what was shown. Read every return path in the bytecode; check the state at `HEAD` or handle each `RETURN`.
+7. **Hooking the draw instead of the build.** A draw method runs every frame; a build method runs once per change. Hook builds, cache, and submit only what changed.
+8. **Order between neighbours.** When culling faces between neighbouring units (sections), a unit built later does not update the faces of one built earlier. Rebuild already-published neighbours when a unit is published.
+9. **Reading the target mod's settings.** Toggles and transparency are often in config classes read by reflection. Fall back to a safe default and log once if reading fails.
+
+## Coordinates, colours, textures
+
+10. **Coordinates.** The API uses Minecraft world coordinates in blocks (x east, y up, z south); mesh corners are relative to the model's origin. Do not send camera-relative positions; do not convert to centimetres.
+11. **Winding.** A quad's front is where its corners run counter-clockwise. `GUIDE` is one-sided: a quad with the wrong winding is invisible from the expected side.
+12. **Colours.** ARGB, sRGB, alpha first (`0xAARRGGBB`). An alpha of 0 makes a `GUIDE` model invisible. `blockLightColor` and `Light.color` are `0xRRGGBB`.
+13. **Normal maps.** `Surface` expects green pointing down the image (DirectX convention) unless `normalGreenUp(true)`. Blender and most OpenGL tools export green up: bumps then look dented.
+14. **Grey maps.** Use the stored grey value you mean (roughness 0.5 → 128). Do not gamma-convert grey maps.
+15. **`texture(String)` off the render thread.** It may resolve the texture immediately; call it on the client thread. `texture(key, Surface)` is safe anywhere.
+16. **Textures per model.** Each texture of a model is one renderer component. A section of blocks with ten textures is ten components; thousands of sections become tens of thousands. Use atlas sprites, merge, hide far things.
+
+## Lifetime
+
+17. **Leaks on world change.** Models, lights, rigs, views stay until removed. Remove everything on world or dimension change and when the target mod resets; check that `/tmcgi translators` counts drop.
+18. **Unstable keys.** Keys must stay the same for the same thing across frames; a key made from an object's hash or a frame counter creates a new model every frame.
+19. **Changing rigs per frame.** A rig change rebuilds every instance. Change poses (`pose` + `commit`), not bones or meshes.
+20. **Look changes as animation.** `blockLook` / `fluidLook` re-send the whole world. Only for settings.
+
+## Behaviour and ownership
+
+21. **Cancelling without checking.** Skipping the target mod's drawing while the renderer is not connected leaves Minecraft's picture without it; skipping something another translator owns breaks that translator. See hard rule 5.
+22. **Claiming too much.** A claim stops TMCGI's capture of everything matching it (including held items, armour, name tags, fire for entity claims). `claimRenderType` also skips vanilla content with that render type. A claimed particle type is not created at all.
+23. **Expecting sound.** The renderer is silent. Anything that should be heard (thunder for `lightning`) is played in Minecraft by the translator.
+24. **Expecting Minecraft's lighting.** The renderer lights everything physically: a translucent overlay that was nearly full-bright in Minecraft can be dark in a cave. For overlays use `GUIDE` with `lighting(0)`.
+25. **No fallback reason.** Every case left to TMCGI's capture needs one log line with the reason; otherwise "nothing happened" cannot be told apart from "not handled on purpose".
+26. **Status without your primitives.** If the translator uses something, make sure its counts appear in `/tmcgi translators` (they do for all API primitives); otherwise "all zeros" means nothing.
+
+## Performance
+
+27. **Allocating in hooks.** Part and particle hooks run many times per frame. No string building, no boxing, no lambdas created per call.
+28. **Unbounded per-frame work.** Build meshes within a time budget per tick (a few milliseconds), carrying the rest over.
+29. **Views left running.** An unseen view still costs a full render per update. Pause it.
+30. **Shadowed lights everywhere.** Shadows multiply a light's cost; use them only where needed.

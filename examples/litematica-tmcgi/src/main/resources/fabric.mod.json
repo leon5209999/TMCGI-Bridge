@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "id": "litematica_tmcgi",
+  "version": "${version}",
+  "name": "Litematica for TMCGI",
+  "description": "Shows Litematica's schematic projection in the TMCGI renderer. A translator: it changes nothing in Litematica or TMCGI, it reads what Litematica builds and hands it to TMCGI's API. Requires TMCGI API v1+ (TMCGI 0.3.0 or newer).",
+  "authors": ["Leon Li"],
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": {
+    "tmcgi": ["dev.leon.tmcgi.litematica.LitematicaTranslator"]
+  },
+  "mixins": ["litematica_tmcgi.mixins.json"],
+  "depends": {
+    "fabricloader": ">=0.19.5",
+    "minecraft": "~26.3",
+    "java": ">=25",
+    "fabric-api": "*"
+  },
+  "suggests": {
+    "tmcgi_ue_bridge": "*",
+    "litematica": ">=0.29.1"
+  }
+}
