@@ -1,5 +1,7 @@
 # TMCGI Bridge
 
+[中文说明](#中文说明)
+
 TMCGI Bridge is the Fabric mod that connects Minecraft to the TMCGI renderer, a separate program built on Unreal Engine. The Bridge captures what Minecraft draws (block sections, fluids, entities, block entities, particles, lights, the interface) and sends it to the renderer over a local connection on the same machine; the renderer's picture is shown in Minecraft's window.
 
 This repository holds:
@@ -105,3 +107,115 @@ To build an example, put the Bridge jar (and, for `geckolib-tmcgi`, the GeckoLib
 TMCGI Bridge, its API, the example translators and the skill: [MIT](LICENSE).
 Translators you write may use any licence.
 The TMCGI renderer: proprietary, all rights reserved ([RENDERER-NOTICE.md](RENDERER-NOTICE.md)).
+
+---
+
+## 中文说明
+
+> 本节是上文英文说明的中文版本，两者内容一致；如有出入，以英文版为准。
+
+TMCGI Bridge 是一个 Fabric 模组，负责把 Minecraft 连接到 TMCGI 渲染器（一个基于虚幻引擎的独立程序）。Bridge 捕获 Minecraft 绘制的内容（区块分段、流体、实体、方块实体、粒子、光源、界面），通过同一台电脑上的本地连接发送给渲染器；渲染器画出的画面显示在 Minecraft 的窗口里。
+
+本仓库包含：
+
+| 路径 | 内容 |
+|---|---|
+| `src/` | Bridge 模组本体，包括翻译器 API（`dev.leon.tmcgiue.api`） |
+| `examples/` | 示例翻译器：`litematica-tmcgi`、`geckolib-tmcgi`、`lamp-housing-test`（API 测试套件） |
+| `skills/tmcgi-translator/` | 用于编写翻译器的 AI Skill（针对 TMCGI API v1），每次发布时打包成 zip |
+| `tools/package-skill.sh` | 把 Skill 打包为 `dist/tmcgi-translator-skill-vN.zip` |
+
+TMCGI 渲染器本身不在本仓库中，见 [RENDERER-NOTICE.md](RENDERER-NOTICE.md)。
+
+### 下载
+
+**玩家：** 请到 **[itch.io](https://leon-520-9999.itch.io/tmcgi-unrealengine-render)** 下载 TMCGI（Bridge 模组和渲染器打包在一起）。游玩不需要本仓库里的任何东西。
+
+**翻译器作者：** 翻译器 Skill（`tmcgi-translator-skill-vN.zip`）附在 [Releases](https://github.com/leon5209999/TMCGI-Bridge/releases) 页面的每个版本里。
+
+### 适配其他模组（翻译器）
+
+大多数模组不需要任何适配：Bridge 捕获的是 Minecraft 实际绘制的内容，所以其他模组的方块、流体、实体、方块实体和粒子通常会原样出现在渲染器里。有些模组的绘制方式 Bridge 捕获不到或捕获不好：自己的渲染管线、直接调用 GPU、缓存的顶点缓冲、特效、自定义光源。这些内容在渲染器里会缺失或显示错误。
+
+**翻译器**就是用来补上这个缺口的。它是一个独立的小型 Fabric 模组，只通过 Bridge 的公开 API（`dev.leon.tmcgiue.api`）告诉 TMCGI 怎样显示另一个模组的内容，从不修改那个模组或 TMCGI。翻译器可以：
+
+- 调整 Bridge 捕获的内容：对捕获到的部件挂钩子、控制可见性、修改方块和流体的外观（发光、把水和玻璃画成普通样式或隐藏、光源颜色）；
+- 接管内容并自己提交：带网格和材质的模型（包括 PBR 表面）、骨骼动画、光源、天气、附加摄像机视图（“画中画”屏幕）；
+- 认领内容（按实体类型、模组、渲染类型），让 Bridge 不再捕获；翻译器被关闭或出错时，自动退回 Bridge 自己的捕获。
+
+翻译器不能修改渲染器：不能添加新的着色器或材质，只能使用 API 提供的固定材质和参数。
+
+**某个模组需不需要适配？** 装上这个模组和 TMCGI 玩一玩。如果有东西缺失或显示不对，看着它运行 `/tmcgi missed 10`：它会列出该模组绘制了但 Bridge 没有捕获的内容。`/tmcgi inspect` 显示你正看着的东西被捕获成了什么。两条命令都会把 JSON 写到 `<游戏目录>/tmcgi/`。
+
+翻译器可以使用任何许可证，像普通模组一样发布。约定：模组 id 为 `<模组>_tmcgi`；TMCGI 和目标模组写在 `suggests` 里（不要写在 `depends`）；声明 API 范围（`"v1+"`），并在描述里写明（"Requires TMCGI API v1+"）。
+
+#### 用 AI 编写翻译器
+
+翻译器 Skill（`skills/tmcgi-translator`）是一份写给 AI 编程助手的分步指南：先让 AI 判断模组里哪些东西需要翻译、各用哪个 API（分诊），再调查模组是怎么绘制的、搭建项目、一项一项实现，最后在游戏里验收。每次发布时它都会打包成 zip。
+
+**1. 获取 Skill。** 从 [Releases](https://github.com/leon5209999/TMCGI-Bridge/releases) 页面下载 `tmcgi-translator-skill-vN.zip`。`vN` 是它针对的 API 版本，请选与你的 TMCGI 相符的版本（`/tmcgi inspect` 会写出 `tmcgi_api_supported`）。针对旧 API 版本的 Skill 在新版 TMCGI 上仍然可用（API 向下兼容），只是不了解最新的功能。也可以在本仓库里自己打包：`tools/package-skill.sh`。
+
+**2. 交给你的 AI。** zip 里只有一个文件夹 `tmcgi-translator/`，`SKILL.md` 在它的最上层。
+
+| AI | 用法 |
+|---|---|
+| Claude 应用（claude.ai、桌面版） | 在 Skills 设置里直接上传这个 zip（需要开启代码执行）。之后让它写翻译器，Claude 会自己加载这个 Skill。 |
+| Claude Code | 解压到 `~/.claude/skills/`（所有项目可用）或 `<你的项目>/.claude/skills/`（仅该项目），确保存在 `.claude/skills/tmcgi-translator/SKILL.md`。 |
+| 其他编程助手（Codex、Cursor、Copilot、Gemini CLI 等） | 解压到你的翻译器项目里，例如 `skills/tmcgi-translator/`，告诉它先读 `skills/tmcgi-translator/SKILL.md` 并按其中的步骤做。支持 `AGENTS.md` 的助手可以一次性写进去：加一行 "For TMCGI translators, follow skills/tmcgi-translator/SKILL.md"。 |
+| 不能读文件、不能执行操作的聊天助手 | 上传 zip（或 `SKILL.md` 以及 `steps/`、`reference/` 里的文件），让它按 `SKILL.md` 做。它不能编译或运行任何东西：由你来做，再把它要的输出贴回给它。 |
+
+**3. 准备好它需要的东西。**
+
+- 目标模组：它的 jar（如果开源，再加上源码）和版本号。
+- TMCGI Bridge 的 jar，用来编译（放进翻译器的 `libs/`，和[示例](examples)一样）。
+- Java 25 和 Gradle 9，或者让 AI 自己配置编译环境。
+- 一个装好 Fabric、TMCGI（Bridge 和渲染器）、目标模组、之后再加上翻译器的游戏。AI 会请你在游戏里运行命令，并替它看它看不到的画面；它需要时，把游戏的 `logs/latest.log` 和 `<游戏目录>/tmcgi/` 里的 JSON 文件给它。
+- 最好让 AI 能访问本仓库：Skill 里链接了这里的 API Javadoc 和示例。如果不能联网，把本仓库的 `src/main/java/dev/leon/tmcgiue/api` 文件夹和 `examples/` 也一起给它。
+
+**4. 提出需求。** 例如：
+
+> 用 tmcgi-translator 这个 Skill，为模组 "Example Mod" 2.4.1 写一个 TMCGI 翻译器（jar 已附上，Minecraft 26.3，Fabric）。它的激光束和机器屏幕在 TMCGI 渲染器里看不到。从第 1 步（分诊）开始，写代码之前先把分诊表给我看。
+
+**5. 预期过程。** AI 会先给出一张分诊表：模组里每个看得见的东西、需不需要翻译、打算用哪个 API。请检查这张表，它就是整个计划。之后 AI 一行一行地实现，每完成一项都会请你在游戏里检查。完成的翻译器在 `/tmcgi translators` 里显示为 `state=active`，AI 最后会给出一份报告：翻译了什么、哪些做不到以及原因、API 范围和测试过的模组版本。
+
+如果 AI 发现 API 缺少某个模组需要的功能，请带上它的报告提一个 [issue](https://github.com/leon5209999/TMCGI-Bridge/issues)，不要去修改 TMCGI。
+
+#### 分享你的翻译器
+
+- **给你的仓库加上标签** `tmcgi-translator`（在你的仓库页面，点 "About" 旁边的齿轮 → Topics）。所有加了这个标签的仓库都会列在 [github.com/topics/tmcgi-translator](https://github.com/topics/tmcgi-translator)。
+- **在 Discussions 的 [Translators](https://github.com/leon5209999/TMCGI-Bridge/discussions) 分类里发布**：适配的模组和版本、API 范围、下载地址、翻译了什么和没翻译什么。也可以在那里求助，或请求别人为某个模组写翻译器。
+- 把 jar 发布到玩家获取模组的地方（你自己仓库的 Releases、Modrinth、CurseForge）。本仓库只放翻译器的链接，不托管翻译器。
+
+#### 手动编写翻译器
+
+从 API 的 Javadoc（[`src/main/java/dev/leon/tmcgiue/api`](src/main/java/dev/leon/tmcgiue/api)）、[示例](examples)和 [`skills/tmcgi-translator/reference/design.md`](skills/tmcgi-translator/reference/design.md) 里的设计与规范看起。Skill 的各个步骤也很适合人当作检查清单来用。
+
+### 版本
+
+- **API**：v1、v2……公开 API 保持向下兼容。翻译器声明自己支持的 API 范围（`"v1+"` 或 `"v1-v3"`），与 Bridge 提供的范围有交集时才会启用。
+- **Bridge 和渲染器**：x.x.x 格式。Bridge 只与同版本的渲染器配合使用，两者连接时会互相检查。
+
+当前版本：Bridge 0.3.0（`Beta0.3.0`），API v1，适用于 Minecraft 26.3。
+
+### 编译
+
+需要 Java 25 和 Gradle 9。
+
+```
+gradle build
+```
+
+模组 jar 生成在 `build/libs/`。`gradle check` 还会运行不需要启动游戏的 API 测试（`src/housingCheck`）。
+
+编译示例时，把 Bridge 的 jar（`geckolib-tmcgi` 还需要 GeckoLib 的 jar）放进该示例的 `libs/` 文件夹，然后在示例文件夹里运行 `gradle build`。详见各示例的 README。
+
+### 运行要求
+
+- Minecraft 26.3、Fabric Loader 0.19.5 或更新版本、Fabric API
+- 与 Bridge 同版本的 TMCGI 渲染器（[itch.io](https://leon-520-9999.itch.io/tmcgi-unrealengine-render)）
+
+### 许可证
+
+TMCGI Bridge、它的 API、示例翻译器和 Skill：[MIT](LICENSE)。
+你编写的翻译器可以使用任何许可证。
+TMCGI 渲染器：专有软件，保留所有权利（[RENDERER-NOTICE.md](RENDERER-NOTICE.md)）。
