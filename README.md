@@ -13,6 +13,12 @@ This repository holds:
 
 The TMCGI renderer itself is not part of this repository; see [RENDERER-NOTICE.md](RENDERER-NOTICE.md).
 
+## Download
+
+**Players:** download TMCGI (the Bridge mod and the renderer, packaged together) from **[itch.io](https://leon-520-9999.itch.io/tmcgi-unrealengine-render)**. You do not need anything from this repository to play.
+
+**Translator authors:** the translator skill (`tmcgi-translator-skill-vN.zip`) is attached to each release on the [Releases](https://github.com/leon5209999/TMCGI-Bridge/releases) page.
+
 ## Adapting other mods (translators)
 
 Most mods need nothing: the Bridge captures what Minecraft draws, so blocks, fluids, entities, block entities and particles of other mods usually show up in the renderer as they are. Some mods draw in ways the Bridge cannot capture or capture badly: their own render pipelines, direct GPU calls, cached buffers, special effects, custom lights. These show up missing or wrong in the renderer.
@@ -60,6 +66,12 @@ The translator skill (`skills/tmcgi-translator`) is a step-by-step guide written
 
 If the AI concludes that the API lacks something a mod needs, please open an [issue](https://github.com/leon5209999/TMCGI-Bridge/issues) with its report rather than patching TMCGI.
 
+### Sharing your translator
+
+- **Tag your repository** with the topic `tmcgi-translator` (on your repository page: the gear next to "About" → Topics). Every tagged repository is listed at [github.com/topics/tmcgi-translator](https://github.com/topics/tmcgi-translator).
+- **Announce it** in the [Translators](https://github.com/leon5209999/TMCGI-Bridge/discussions) category of Discussions: which mod and versions, the API range, where to download it, what is and is not translated. Ask for help or request a translator for a mod there too.
+- Publish the jar where players get mods (your repository's releases, Modrinth, CurseForge). This repository links to translators; it does not host them.
+
 ### Writing a translator by hand
 
 Start with the API's Javadoc ([`src/main/java/dev/leon/tmcgiue/api`](src/main/java/dev/leon/tmcgiue/api)), the [examples](examples) and the design and conventions in [`skills/tmcgi-translator/reference/design.md`](skills/tmcgi-translator/reference/design.md). The skill's steps read well as a checklist for people too.
@@ -86,7 +98,7 @@ To build an example, put the Bridge jar (and, for `geckolib-tmcgi`, the GeckoLib
 ## Requirements to run
 
 - Minecraft 26.3, Fabric Loader 0.19.5 or newer, Fabric API
-- The TMCGI renderer of the same version as the Bridge
+- The TMCGI renderer of the same version as the Bridge ([itch.io](https://leon-520-9999.itch.io/tmcgi-unrealengine-render))
 
 ## Licence
 
