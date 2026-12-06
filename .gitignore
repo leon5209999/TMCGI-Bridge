@@ -16,3 +16,6 @@ examples/*/libs/*.jar
 .vscode/
 .DS_Store
 Thumbs.db
+
+# Packed skill (tools/package-skill.sh)
+dist/
