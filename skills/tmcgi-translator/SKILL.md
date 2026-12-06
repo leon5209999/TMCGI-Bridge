@@ -25,7 +25,8 @@ TMCGI shows Minecraft through an Unreal Engine renderer. The TMCGI Bridge mod ca
 5. **Do not cancel what you do not own.** Skip the target mod's own drawing only while `translator.active()` and `translator.rendererShowing()` are both true, and only for things whose claimant (`translator.claimant(channel, id)`) is this translator or nobody. Otherwise a translator of higher priority, a paused or switched-off translator, or Minecraft's own picture (used whenever the renderer is not connected) loses it.
 6. **Fail loud, fall back quietly.** Every case the translator leaves to TMCGI's own capture gets one grep-able log line with the reason. Catch errors and pass them to `translator.reportError(e)` — TMCGI then pauses the translator and captures its content again.
 7. **Prefer not to translate.** TMCGI's automatic capture is the fallback; a translator is an enhancement. Do the least that fixes the picture (a hook before a takeover, a look before a model).
-8. **Avoid mixins into TMCGI Bridge** (recommended, not required). Hook the target mod or Minecraft, not TMCGI. If the API lacks something, report it rather than patching TMCGI.
+8. **Check before you estimate.** Never judge how much work a mod needs from its feature list. First trace each visible thing's drawing code to where it ends and compare it with the Bridge's capture paths ([reference/capture.md](reference/capture.md), confirmed in the Bridge's source and with `/tmcgi missed` / `/tmcgi inspect`). Only content that leaves those paths needs translating.
+9. **Avoid mixins into TMCGI Bridge** (recommended, not required). Hook the target mod or Minecraft, not TMCGI. If the API lacks something, report it rather than patching TMCGI.
 
 ## The process
 
@@ -39,10 +40,11 @@ Work through the steps in order. Each step has an input and a written output; th
 | 4. Implement | [steps/4-implement.md](steps/4-implement.md) | Triage table + hook points | Code, one triage row at a time |
 | 5. Verify | [steps/5-verify.md](steps/5-verify.md) | The built translator in game | Passed checklist and a report for the user |
 
-Do not skip step 1. Most failed adaptations translate things TMCGI already shows, or miss the things it does not.
+Do not skip step 1, and do not estimate difficulty before it. Most failed adaptations translate things TMCGI already shows, or miss the things it does not. Step 1 starts by checking what the Bridge captures by itself ([reference/capture.md](reference/capture.md)) against the Bridge's source: entities, block entities, first-person hands and held items, custom geometry, particles and blocks of any mod are usually captured with no translator.
 
 ## Reference (read when a step points to it)
 
+- [reference/capture.md](reference/capture.md) — what the Bridge captures by itself, what it cannot, and how to check a mod against it. **Read before any estimate.**
 - [reference/design.md](reference/design.md) — how TMCGI and translators fit together, and the adaptation conventions.
 - [reference/api-guide.md](reference/api-guide.md) — every primitive: when to use it, cost, limits, a minimal snippet, link to its source.
 - [reference/renderer.md](reference/renderer.md) — what each primitive becomes in the renderer, and what the renderer cannot do.

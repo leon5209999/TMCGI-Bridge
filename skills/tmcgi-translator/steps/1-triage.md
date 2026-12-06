@@ -9,6 +9,12 @@ Decide, for everything the target mod shows, whether it needs a translator at al
 
 If you cannot run the game yourself, ask the user to set this world up and to run the commands below; tell them exactly what to spawn and where to stand.
 
+## 1.0 Know what the Bridge already does
+
+Before you list, classify or estimate anything, read [capture.md](../reference/capture.md) and check its capture paths in the Bridge's source. The Bridge runs Minecraft's normal rendering code with a recording collector, so a mod's entities, block entities, held items (first person too), custom geometry, particles and blocks are usually captured without any translator. Most rows end as "no translation" or "adjust"; only content that leaves the capture paths needs translating.
+
+Do not tell the user how hard an adaptation is until every row has been checked against the capture paths (1.2). An estimate made from the mod's feature list alone is wrong: it counts work the Bridge already does.
+
 ## 1.1 List everything visible
 
 Make one row per visible thing. Sources:
@@ -21,7 +27,9 @@ Do not list things that are not in the world: inventory screens, HUD, tooltips, 
 
 ## 1.2 Gather evidence per row
 
-For each row, collect at least one piece of evidence (see [diagnostics.md](../reference/diagnostics.md)):
+For each row, collect at least one piece of evidence (see [diagnostics.md](../reference/diagnostics.md)). Start with the source:
+
+0. **Trace the drawing code** to where it ends and match it against the capture paths ([capture.md](../reference/capture.md), "How to check a mod"): a `SubmitNodeCollector.submit*` call the Bridge records, `submitCustomGeometry`, the first-person hand renderer, or the mod's own pass/pipeline/GL (not captured). Write down the path for the row.
 
 1. **`/tmcgi missed 10`** while the mod's content is on screen. In `direct_draws`, an entry with `"suspect": true` and the mod's id or class means the mod draws past Minecraft's submit system: TMCGI never receives it. `drew_nothing` lists types whose drawing produced nothing. `unhandled_calls` lists submit calls TMCGI does not record.
 2. **`/tmcgi inspect`** with the crosshair on the thing: which class submitted it, with which render types and textures, whether TMCGI captured it or a translator claimed it, and how many records went to the renderer.
@@ -35,6 +43,7 @@ Use the first row of this table that matches. "API" names the primitives; [api-g
 | What you observe | Verdict | API |
 |---|---|---|
 | The renderer shows it as Minecraft does | **No translation** | — |
+| Its drawing ends in a capture path ([capture.md](../reference/capture.md)): entity/block entity renderer, held or first-person item, custom geometry, particle | **No translation** until the picture shows a problem; then usually **Adjust** | — |
 | Only in screens, HUD or tooltips | **No translation** (interface layer) | — |
 | A sound | **Not TMCGI's** — Minecraft plays it as always | — |
 | Captured, but looks wrong: should glow, should be translucent, should cast no shadow, should not show | **Adjust** | `hookParts`, `hookParticles` (`CapturedPart.emissive / guide / castShadow / color / hide`) |
@@ -53,6 +62,7 @@ Use the first row of this table that matches. "API" names the primitives; [api-g
 
 ### Judgement rules
 
+- **Check the capture path first.** A row whose drawing ends in a capture path is not "translate" because the mod is big or its rendering is unusual. First-person weapons, animated item models, block entity animations and entity layers are captured like vanilla ones.
 - **Least change first.** If a hook fixes it, do not take it over. If a look fixes it, do not submit a model.
 - **Recognise by kind, not by name.** Classify by the renderer's superclass, the render type and the drawing pattern, not by the mod's class names. A rule written that way also covers other mods that use the same library or pattern (example: any GeckoLib `TextureLayerGeoLayer` drawn with an `eyes` render type is a glow mask, whichever mod it is in).
 - **Taking over means the translator owns the result.** A claim stops TMCGI from capturing that thing; the translator must then submit everything the player expects to see of it (including held items, armour, name tags, fire), or leave those parts to TMCGI's capture.
@@ -64,9 +74,10 @@ Use the first row of this table that matches. "API" names the primitives; [api-g
 Write it to a file (for example `TRIAGE.md` in the translator project) and show it to the user before step 2. One row per visible thing:
 
 ```markdown
-| # | Thing | Evidence | Verdict | API | Priority | Notes |
+| # | Thing | Capture path / evidence | Verdict | API | Priority | Notes |
 |---|---|---|---|---|---|---|
-| 1 | Crystal golem (entity) | inspect: captured, 34 records; looks right | No translation | — | — | |
+| 1 | Crystal golem (entity) | entity renderer → submitModel; inspect: captured, 34 records; looks right | No translation | — | — | |
+| 1b | Crystal staff, first person | item renderer inside FirstPersonHandsAndItemsRenderer → submitCustomGeometry; inspect on the hand: captured | No translation | — | — | |
 | 2 | Crystal golem eye glow | Minecraft glows, renderer does not; layer uses RenderType eyes | Adjust | hookParts → emissive | High | match by render type "eyes" |
 | 3 | Beam between pylons | missed: suspect direct draw, class com.example.BeamRenderer | Translate | model + Mesh, Material.GUIDE, emissive | High | skip the mod's draw only per rule 5 |
 | 4 | Pylon light | glowing block, no light around it in renderer | Translate | light attachToModel | Medium | |

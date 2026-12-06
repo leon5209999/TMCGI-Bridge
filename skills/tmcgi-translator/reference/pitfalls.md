@@ -49,3 +49,8 @@ Mistakes real translators made, roughly by how much damage they did. Check your 
 28. **Unbounded per-frame work.** Build meshes within a time budget per tick (a few milliseconds), carrying the rest over.
 29. **Views left running.** An unseen view still costs a full render per update. Pause it.
 30. **Shadowed lights everywhere.** Shadows multiply a light's cost; use them only where needed.
+
+## Assessment
+
+31. **Estimating from the feature list.** An assessment of a gun mod counted its first-person weapons, animations and attachments as work to rebuild, but TMCGI already captures first-person hands and held items through Minecraft's own first-person renderer, custom geometry included. Trace each thing's drawing code to where it ends and check it against [capture.md](capture.md) (and the Bridge's source) before saying how hard an adaptation is.
+32. **Mistaking "complex" for "not captured".** Big models, many animated parts, Bedrock/GeckoLib-style models and block entity animations are captured when they go through the submit system. What decides it is where the drawing ends (submit call, custom geometry, or the mod's own pass), not how elaborate it is.

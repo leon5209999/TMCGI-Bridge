@@ -16,7 +16,7 @@ TMCGI renderer (Unreal Engine, separate program, closed source)
   └─ draws the world from the Bridge's records; its picture is shown in Minecraft's window
 ```
 
-- The Bridge captures automatically: sections (blocks, fluids), entities and block entities (through Minecraft's submit system), custom geometry drawn through vertex consumers, particles, the interface layer. Anything a mod draws past that (its own pipelines, direct GPU calls, cached buffers) is not captured.
+- The Bridge captures automatically: sections (blocks, fluids), entities and block entities (through Minecraft's submit system), the first-person hand and held items (through Minecraft's own first-person renderer), custom geometry drawn through vertex consumers, particles, block light, the interface layer. Details and how to check a mod against them: [capture.md](capture.md). Anything a mod draws past that (its own pipelines, direct GPU calls, cached buffers) is not captured.
 - A translator adds to that: it adjusts what is captured (hooks, looks, visibility) or takes things over and submits them itself (models, rigs, lights, weather, views). It never changes the target mod's behaviour beyond skipping its drawing while the renderer shows.
 - The renderer is a separate, closed program. Translators cannot extend it with code, shaders or materials; they choose among fixed materials and set parameters.
 
