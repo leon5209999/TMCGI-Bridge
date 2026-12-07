@@ -10,7 +10,7 @@ This repository holds:
 |---|---|
 | `src/` | The Bridge mod, including the translator API (`dev.leon.tmcgiue.api`) |
 | `examples/` | Example translators: `litematica-tmcgi`, `geckolib-tmcgi`, `lamp-housing-test` (an API test suite) |
-| `skills/tmcgi-translator/` | An AI skill for writing translators (for TMCGI API v1), packed as a zip with each release |
+| `skills/tmcgi-translator/` | An AI skill for writing translators (skill v2, for TMCGI API v2), packed as a zip with each release |
 | `tools/package-skill.sh` | Packs the skill into `dist/tmcgi-translator-skill-vN.zip` |
 
 The TMCGI renderer itself is not part of this repository; see [RENDERER-NOTICE.md](RENDERER-NOTICE.md).
@@ -35,7 +35,7 @@ It cannot change the renderer: no new shaders or materials, only the fixed mater
 
 **Is a mod a candidate?** Play with the mod and TMCGI. If something is missing or looks wrong, look at it and run `/tmcgi missed 10`: it lists what the mod drew that the Bridge did not capture. `/tmcgi inspect` shows what was captured of the thing you look at. Both write JSON to `<game dir>/tmcgi/`.
 
-Translators may use any licence and are published as normal mods. Conventions: mod id `<mod>_tmcgi`, TMCGI and the target mod as `suggests` (never `depends`), the API range declared (`"v1+"`) and written in the description ("Requires TMCGI API v1+").
+Translators may use any licence and are published as normal mods. Conventions: mod id `<mod>_tmcgi`, TMCGI and the target mod as `suggests` (never `depends`), the API range declared (`"v2+"` for a new translator) and written in the description ("Requires TMCGI API v2+").
 
 ### Writing a translator with an AI
 
@@ -83,7 +83,7 @@ Start with the API's Javadoc ([`src/main/java/dev/leon/tmcgiue/api`](src/main/ja
 - **API**: v1, v2, … The public API stays backward compatible. A translator declares the API range it works with (`"v1+"` or `"v1-v3"`) and is active when that range overlaps the Bridge's.
 - **Bridge and renderer**: x.x.x. A Bridge works with the renderer of the same version; they check each other when they connect.
 
-This version: Bridge 0.3.0 (`Beta0.3.0`), API v1, for Minecraft 26.3.
+This version: Bridge 0.3.0 (`Beta0.3.0`), API v2, for Minecraft 26.3. API v2 adds particle effects (`Effect`), dynamic textures (`DynamicTexture`) and screen buffers (`ScreenBuffer`); translators written for v1 keep working.
 
 ## Building
 
@@ -122,7 +122,7 @@ TMCGI Bridge 是一个 Fabric 模组，负责把 Minecraft 连接到 TMCGI 渲�
 |---|---|
 | `src/` | Bridge 模组本体，包括翻译器 API（`dev.leon.tmcgiue.api`） |
 | `examples/` | 示例翻译器：`litematica-tmcgi`、`geckolib-tmcgi`、`lamp-housing-test`（API 测试套件） |
-| `skills/tmcgi-translator/` | 用于编写翻译器的 AI Skill（针对 TMCGI API v1），每次发布时打包成 zip |
+| `skills/tmcgi-translator/` | 用于编写翻译器的 AI Skill（Skill v2，针对 TMCGI API v2），每次发布时打包成 zip |
 | `tools/package-skill.sh` | 把 Skill 打包为 `dist/tmcgi-translator-skill-vN.zip` |
 
 TMCGI 渲染器本身不在本仓库中，见 [RENDERER-NOTICE.md](RENDERER-NOTICE.md)。
@@ -147,7 +147,7 @@ TMCGI 渲染器本身不在本仓库中，见 [RENDERER-NOTICE.md](RENDERER-NOTI
 
 **某个模组需不需要适配？** 装上这个模组和 TMCGI 玩一玩。如果有东西缺失或显示不对，看着它运行 `/tmcgi missed 10`：它会列出该模组绘制了但 Bridge 没有捕获的内容。`/tmcgi inspect` 显示你正看着的东西被捕获成了什么。两条命令都会把 JSON 写到 `<游戏目录>/tmcgi/`。
 
-翻译器可以使用任何许可证，像普通模组一样发布。约定：模组 id 为 `<模组>_tmcgi`；TMCGI 和目标模组写在 `suggests` 里（不要写在 `depends`）；声明 API 范围（`"v1+"`），并在描述里写明（"Requires TMCGI API v1+"）。
+翻译器可以使用任何许可证，像普通模组一样发布。约定：模组 id 为 `<模组>_tmcgi`；TMCGI 和目标模组写在 `suggests` 里（不要写在 `depends`）；声明 API 范围（新翻译器用 `"v2+"`），并在描述里写明（"Requires TMCGI API v2+"）。
 
 #### 用 AI 编写翻译器
 
@@ -195,7 +195,7 @@ TMCGI 渲染器本身不在本仓库中，见 [RENDERER-NOTICE.md](RENDERER-NOTI
 - **API**：v1、v2……公开 API 保持向下兼容。翻译器声明自己支持的 API 范围（`"v1+"` 或 `"v1-v3"`），与 Bridge 提供的范围有交集时才会启用。
 - **Bridge 和渲染器**：x.x.x 格式。Bridge 只与同版本的渲染器配合使用，两者连接时会互相检查。
 
-当前版本：Bridge 0.3.0（`Beta0.3.0`），API v1，适用于 Minecraft 26.3。
+当前版本：Bridge 0.3.0（`Beta0.3.0`），API v2，适用于 Minecraft 26.3。API v2 新增粒子特效（`Effect`）、动态纹理（`DynamicTexture`）和屏幕缓冲（`ScreenBuffer`）；为 v1 写的翻译器照常可用。
 
 ### 编译
 

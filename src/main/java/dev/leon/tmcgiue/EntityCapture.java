@@ -125,6 +125,15 @@ public final class EntityCapture {
     private long gameTicks;
     /** The first person hand is recorded as an entity of this id, after the others. */
     private static final int HAND_ENTITY = Integer.MIN_VALUE + 7;
+    /**
+     * A particle group that is not quads (models, items, custom geometry: the elder guardian's ghost, an item being picked up, a mod's 3D particles) is recorded as a
+     * stand-in entity of this id plus its place among those groups in the frame (below the rig instances' ids, far above the translators' models').
+     */
+    private static final int PARTICLE_GROUP_FIRST = Integer.MIN_VALUE + 0x20000000;
+    /** At most this many such groups per frame. */
+    private static final int MAX_PARTICLE_GROUPS = 4096;
+    /** True while a particle group is recorded: its quads are ParticleCapture's. */
+    private boolean recordingParticles;
     private final Map<ItemQuads, List<ItemPart>> itemParts = new IdentityHashMap<>();
     private final Map<Identifier, Integer> stripFrames = new HashMap<>();
     /** Name tags: their images are drawn on a worker thread (LabelExport), each one becomes a texture, all share one quad as their cube. */
@@ -245,7 +254,7 @@ public final class EntityCapture {
     }
 
     /** Once per rendered frame: records the entities around the camera and sends them. */
-    public void capture(Minecraft minecraft, GameRenderer renderer) {
+    public void capture(Minecraft minecraft, GameRenderer renderer, net.minecraft.client.renderer.state.level.ParticlesRenderState particles) {
         ClientLevel level = minecraft.level;
         Camera camera = renderer.mainCamera();
         if (level == null || camera == null || !camera.isInitialized()) {
@@ -402,6 +411,15 @@ public final class EntityCapture {
             capturingBlockEntities = false;
         }
         try {
+            recordParticleGroups(particles, renderer.gameRenderState().levelRenderState.cameraRenderState, cameraPosition);
+        } catch (RuntimeException e) {
+            if (FAILED.add("particleGroups")) {
+                TmcgiUeBridgeClient.LOGGER.warn("The particles drawn as models could not be recorded", e);
+            }
+        } finally {
+            recordingParticles = false;
+        }
+        try {
             recordHand(minecraft, renderer);
         } catch (RuntimeException e) {
             if (FAILED.add("hand")) {
@@ -453,6 +471,8 @@ public final class EntityCapture {
         for (; sentTextures < textureFrames.size(); sentTextures++) {
             connection.send(textureFrames.get(sentTextures));
         }
+        // Urgent: a screen's pixels must not wait behind the sections. The renderer takes them before their TEXTURE frame too.
+        dev.leon.tmcgiue.core.DynamicTextureStore.INSTANCE.send(dynamicIds, connection.epoch(), connection::sendUrgent);
         // Shapes that were replaced after they had been sent (a new one is in the loop below). Urgent, so that they are written before this frame's entities and in order.
         for (int id : replacedCubes) {
             if (id < sentCubes) {
@@ -468,6 +488,53 @@ public final class EntityCapture {
             }
         }
         connection.sendEntities(out.finish(BridgeProtocol.ENTITIES, cameraPosition.x, cameraPosition.y, cameraPosition.z));
+    }
+
+    /**
+     * The particle groups that are not textured quads (those are ParticleCapture's): each is drawn through the recording like an entity, as a stand-in entity. Their
+     * poses are relative to the camera already (as the entities' are). A particle type a translator took over is never made (HiddenParticles), so it is not here.
+     */
+    private void recordParticleGroups(net.minecraft.client.renderer.state.level.ParticlesRenderState particles,
+                                      net.minecraft.client.renderer.state.level.CameraRenderState cameraState, Vec3 cameraPosition) {
+        if (particles == null || particles.particles.isEmpty()) {
+            return;
+        }
+        int index = 0;
+        for (net.minecraft.client.renderer.state.level.ParticleGroupRenderState group : List.copyOf(particles.particles)) {
+            if (group instanceof net.minecraft.client.renderer.state.level.QuadParticleRenderState) {
+                continue;
+            }
+            if (index >= MAX_PARTICLE_GROUPS) {
+                return;
+            }
+            int id = PARTICLE_GROUP_FIRST + index++;
+            customThisEntity = false;
+            try {
+                beginEntity(id);
+                currentSource = group;
+                entityPosition.set(cameraPosition.x, cameraPosition.y, cameraPosition.z);
+                lastModelTexture = -1;
+                lastModel = null;
+                currentLayer = 0;
+                recordingParticles = true;
+                group.submit(collector, cameraState);
+                recordingParticles = false;
+                int made = out.entityParts();
+                if (REPORTED.add("particles " + group.getClass().getName() + (made > 0 ? "+" : "-"))) {
+                    TmcgiUeBridgeClient.LOGGER.info("Particle group {} recorded {} part(s)", group.getClass().getName(), made);
+                }
+                if (made == 0 && (firstMissed("empty", group.getClass()) || MissedReport.INSTANCE.collectingDraws())) {
+                    MissedReport.INSTANCE.particlesDropped("?", "drew_nothing", "?", group.getClass().getName());
+                }
+                out.endEntity(cameraPosition.x, cameraPosition.y, cameraPosition.z, customThisEntity);
+            } catch (RuntimeException e) {
+                recordingParticles = false;
+                MissedReport.INSTANCE.failure("particles " + group.getClass().getName(), e.toString());
+                if (FAILED.add(group.getClass())) {
+                    TmcgiUeBridgeClient.LOGGER.warn("Particle group {} could not be recorded", group.getClass().getName(), e);
+                }
+            }
+        }
     }
 
     /** The parts recorded from now on belong to this entity (an entity id, a block entity's stand-in id, or the hand). */
@@ -662,6 +729,9 @@ public final class EntityCapture {
             String name = method.getName();
             if (name.equals("order")) {
                 return proxy;
+            }
+            if (name.equals("submitQuadParticleGroup") && recordingParticles) {
+                return null;
             }
             if (name.equals("submitModel") && args != null && args.length == 9 && args[3] instanceof RenderType) {
                 record((Model<?>) args[0], args[1], (PoseStack) args[2], (RenderType) args[3], (Integer) args[5], (Integer) args[6], args[7]);
@@ -2050,7 +2120,7 @@ public final class EntityCapture {
      * cannot be read back (the textures are made without copy source use), so the pixels come from the texture's own image: the one a DynamicTexture keeps, the one a
      * ReloadableTexture loads (most textures of mods are one), or what a Dumpable texture writes out.
      */
-    private static byte[] readRuntimeTexture(Identifier location) {
+    static byte[] readRuntimeTexture(Identifier location) {
         Object texture = registeredTexture(location);
         try {
             if (texture instanceof net.minecraft.client.renderer.texture.DynamicTexture dynamic && dynamic.getPixels() != null) {
@@ -2284,6 +2354,23 @@ public final class EntityCapture {
 
     /** The renderer's texture ids of translators' surfaces (Translator.texture(key, Surface)) by texture name, and the surface each was last packed from. */
     private final Map<String, Integer> surfaceIds = new HashMap<>();
+
+    /** The translators' dynamic textures that shown models used, by name: their renderer ids. Their pixels go out with DynamicTextureStore.send. */
+    private final Map<String, Integer> dynamicIds = new java.util.LinkedHashMap<>();
+
+    /** Render thread: a translator's dynamic texture as a texture id. Its TEXTURE frame has no image (the renderer ignores it); DYNAMIC_TEXTURE frames fill it. */
+    private int dynamicTexture(String name) {
+        Integer existing = dynamicIds.get(name);
+        if (existing != null) {
+            return existing;
+        }
+        int id = textureFrames.size();
+        dynamicIds.put(name, id);
+        textureNames.put(id, "dynamic " + dev.leon.tmcgiue.core.DynamicTextureStore.label(name));
+        textureFrames.add(pngTextureFrame(id, "tmcgi:dynamic/" + id, new byte[0]));
+        modelTextureFrames.put(id, 1);
+        return id;
+    }
     private final Map<String, dev.leon.tmcgiue.api.Surface> packedSurfaces = new HashMap<>();
 
     /** Render thread: a translator's surface as a texture; it goes out without images until SurfacePacker has made them on TEXTURE_WORKER. */
@@ -2361,6 +2448,11 @@ public final class EntityCapture {
         });
     }
 
+    /** The renderer's texture id of a translator texture name (a sprite, a texture file or a surface; sent first when it was not yet), -1 when there is none. Render thread. */
+    int apiTexture(String name) {
+        return modelHost.texture(name);
+    }
+
     /** What the translators' models (core.ModelStore) need from this capture: textures by name, shapes, and records. */
     private final Map<Integer, Integer> modelTextureFrames = new HashMap<>();
     private final ModelStore.Host modelHost = new ModelStore.Host() {
@@ -2369,6 +2461,9 @@ public final class EntityCapture {
             dev.leon.tmcgiue.api.Surface surface = ModelStore.INSTANCE.surfaceOf(name);
             if (surface != null) {
                 return surfaceTexture(name, surface);
+            }
+            if (name.startsWith(dev.leon.tmcgiue.core.DynamicTextureStore.PREFIX)) {
+                return dynamicTexture(name);
             }
             Identifier id = Identifier.tryParse(name);
             if (id == null) {
@@ -2495,6 +2590,9 @@ public final class EntityCapture {
         if (currentSource instanceof net.minecraft.world.level.block.entity.BlockEntity blockEntity) {
             return blockEntity.getType();
         }
+        if (currentSource instanceof net.minecraft.client.renderer.state.level.ParticleGroupRenderState group) {
+            return group.getClass();
+        }
         return currentSource;
     }
 
@@ -2505,6 +2603,9 @@ public final class EntityCapture {
         }
         if (currentSource instanceof net.minecraft.world.level.block.entity.BlockEntity blockEntity) {
             return "block_entity " + blockEntityTypeId(blockEntity);
+        }
+        if (currentSource instanceof net.minecraft.client.renderer.state.level.ParticleGroupRenderState group) {
+            return "particles " + group.getClass().getName();
         }
         return String.valueOf(currentSource);
     }

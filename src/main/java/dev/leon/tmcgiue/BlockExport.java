@@ -48,6 +48,11 @@ import java.util.concurrent.atomic.AtomicInteger;
  * queue of the thread that made it. The writer sends urgent frames before each queued frame, so a texture is always there before a model that uses it.
  */
 final class BlockExport {
+    /**
+     * The glow level of lava (and fluids of the lava tag) that no translator gave one: 8 of 15, the same as the renderer's, which uses 8 for
+     * lava without this info and in the far terrain. Change them together.
+     */
+    private static final int LAVA_GLOW_LEVEL = 8;
     private static final Direction[] CULLS = {null, Direction.DOWN, Direction.UP, Direction.NORTH, Direction.SOUTH, Direction.WEST, Direction.EAST};
     private static final Direction[] FACES = {Direction.DOWN, Direction.UP, Direction.NORTH, Direction.SOUTH, Direction.WEST, Direction.EAST};
     private static final Field ORIGINAL_IMAGE = originalImage();
@@ -465,7 +470,8 @@ final class BlockExport {
             boolean falling = fluid.hasProperty(net.minecraft.world.level.material.FlowingFluid.FALLING) && fluid.getValue(net.minecraft.world.level.material.FlowingFluid.FALLING);
             // As the block's level property (LiquidBlock): a source 0, flowing 8 minus its amount, falling 8.
             int level = falling ? 8 : (fluid.isSource() ? 0 : Math.max(1, Math.min(7, 8 - fluid.getAmount())));
-            int glow = fluidLook.glowLevel() >= 0 ? fluidLook.glowLevel() : kind == BridgeProtocol.FLUID_LAVA ? 15 : kind == BridgeProtocol.FLUID_PLAIN ? light : 0;
+            // A translator's FluidLook.glowLevel wins over LAVA_GLOW_LEVEL.
+            int glow = fluidLook.glowLevel() >= 0 ? fluidLook.glowLevel() : kind == BridgeProtocol.FLUID_LAVA ? LAVA_GLOW_LEVEL : kind == BridgeProtocol.FLUID_PLAIN ? light : 0;
             int fluidFlags = (tagWater ? BridgeProtocol.FLUID_TAG_WATER : 0) | (tagLava ? BridgeProtocol.FLUID_TAG_LAVA : 0);
             String stillTexture = "";
             String flowingTexture = "";

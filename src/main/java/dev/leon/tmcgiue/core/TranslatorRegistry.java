@@ -618,6 +618,16 @@ public final class TranslatorRegistry {
         }
 
         @Override
+        public dev.leon.tmcgiue.api.ScreenBuffer screenBuffer(String key, dev.leon.tmcgiue.api.ScreenBuffer.Kind kind) {
+            return ViewStore.INSTANCE.screenBuffer(id, key, kind);
+        }
+
+        @Override
+        public dev.leon.tmcgiue.api.DynamicTexture dynamicTexture(String key, int width, int height) {
+            return DynamicTextureStore.INSTANCE.texture(id, key, width, height);
+        }
+
+        @Override
         public dev.leon.tmcgiue.api.Model model(String key) {
             return ModelStore.INSTANCE.model(id, key);
         }
@@ -659,6 +669,11 @@ public final class TranslatorRegistry {
         @Override
         public Light light(String key) {
             return LightStore.INSTANCE.light(id, key);
+        }
+
+        @Override
+        public dev.leon.tmcgiue.api.Effect effect(String key) {
+            return EffectStore.INSTANCE.effect(id, key);
         }
 
         @Override

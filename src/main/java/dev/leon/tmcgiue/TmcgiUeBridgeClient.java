@@ -513,13 +513,15 @@ public final class TmcgiUeBridgeClient implements ClientModInitializer {
             if (entityCapture == null) {
                 entityCapture = new EntityCapture(connection);
             }
-            entityCapture.capture(Minecraft.getInstance(), renderer);
             Camera particleCamera = renderer.mainCamera();
+            // One state for both: the groups that are not quads are recorded with the entities, the quads by ParticleCapture.
+            var particles = ParticleCapture.state(Minecraft.getInstance(), renderer, particleCamera);
+            entityCapture.capture(Minecraft.getInstance(), renderer, particles);
             if (particleCamera != null && particleCamera.isInitialized()) {
                 if (particleCapture == null) {
                     particleCapture = new ParticleCapture(connection);
                 }
-                particleCapture.capture(Minecraft.getInstance(), renderer, particleCamera);
+                particleCapture.capture(Minecraft.getInstance(), renderer, particleCamera, particles);
             }
         }
         ApiFrame.afterCapture(Minecraft.getInstance(), renderer.mainCamera(), connection);

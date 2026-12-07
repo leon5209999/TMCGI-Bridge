@@ -53,6 +53,14 @@ A test translator, not an adaptation: client commands (`/tmcgitest ...`) that ex
 | `rig` | a small rig with bones, hidden bones and removal |
 | `look` | `fluidLook` and `blockLook` variants |
 
+API v2 commands (each with its own translator declared `"v2+"`, inactive on a v1 TMCGI):
+
+| Command | Shows |
+|---|---|
+| `/tmcgieffect sparks\|fire\|smoke\|magic\|boom\|torch\|flipbook\|bounce\|rain\|trail` (`trigger`, `off`, `on`, `clear`) | `Effect`: emitters, init and update modules, additive and translucent sprites, curves, flipbooks, collision, a ribbon and world-space particles following the player, effect lights (`EffectDemo`) |
+| `/tmcgiscreen place\|remove` | `DynamicTexture` on a glowing model quad: a clock redrawn each second, a bar and a wave redrawn each frame, only changed pixels written (`ScreenDemo`) |
+| `/tmcgithermal mask\|seen\|depth\|off` | `ScreenBuffer`: a mask of living things through walls or only where seen, and the depth as grey, drawn in the HUD over the renderer's picture (`ScreenBufferDemo`) |
+
 Also `/tmcgilamp place|shadow|open|move|hide|show|clear`: a lamp housing (a model with a light attached via `attachToModel`; the housing casts no shadow unless forced).
 
-Files: `LampTest` (entry point, lamp housing commands), `ApiTests` (`/tmcgitest` commands), `RigFixture`, `ParticleTest` (`hookParticles`), `MonitorHud` (draws the view's texture).
+Files: `LampTest` (entry point, lamp housing commands), `ApiTests` (`/tmcgitest` commands), `RigFixture`, `ParticleTest` (`hookParticles`), `EffectDemo`, `ScreenDemo`, `ScreenBufferDemo` (API v2), `MonitorHud` (draws the view's texture and the screen buffer).

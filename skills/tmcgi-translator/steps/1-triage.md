@@ -57,7 +57,10 @@ Use the first row of this table that matches. "API" names the primitives; [api-g
 | It gives light in Minecraft's picture but not in the renderer (a held lamp, a machine's glow on its surroundings), or in the wrong place | **Translate** | `light` (`attachToEntity / attachToModel / attachToRig`) |
 | It changes weather, fog, clouds or sky, or strikes lightning | **Translate** | `weather` (`WeatherProvider`), `lightning` |
 | A screen, camera, mirror or portal showing another view of the world | **Translate** | `view` + `ViewFilter` |
-| A custom shader effect (distortion, a special glow, a post-process) | **Approximate or impossible**: try `Surface` (emission, roughness, metallic), `emissive`, `GUIDE`; else record as impossible | `Surface`, `Model.emissive`, `Material.GUIDE` |
+| Particle effects the mod draws past the capture, or captured flat where a real effect is wanted (fire, smoke, sparks, magic, muzzle flashes, trails, rain of its own) | **Translate** (v2) | `effect` (`Effect`: emitters with spawn, init and update modules, sprite or ribbon, optional light); claim the particle type, or cancel its spawn only per rule 5 |
+| An in-world screen, monitor, display, map or terminal whose picture changes (the mod draws its content into a texture of its own) | **Translate** (v2) | `dynamicTexture` + `model` (a quad with its `id()`), `Model.emissive` for a glowing screen. What it shows and how it is used stay the mod's logic in Minecraft |
+| A screen effect that needs the world's depth or where certain things are on screen (thermal or night vision, scanners, highlighting mobs through walls, depth fog of its own) | **Translate** (v2) | `screenBuffer` (`DEPTH`, `DEPTH_GRAY`, `MASK` + `mark`), drawn by the mod in its HUD; TMCGI shows the HUD over its picture |
+| A custom shader effect (distortion, a special glow, a post-process) | **Approximate or impossible**: try `Surface` (emission, roughness, metallic), `emissive`, `GUIDE`, an `Effect`, or a HUD overlay built from a `screenBuffer`; else record as impossible | `Surface`, `Model.emissive`, `Material.GUIDE`, `effect`, `screenBuffer` |
 | Needs something the API does not offer | **Impossible (for now)** — record what is missing | — |
 
 ### Judgement rules
@@ -82,6 +85,8 @@ Write it to a file (for example `TRIAGE.md` in the translator project) and show 
 | 3 | Beam between pylons | missed: suspect direct draw, class com.example.BeamRenderer | Translate | model + Mesh, Material.GUIDE, emissive | High | skip the mod's draw only per rule 5 |
 | 4 | Pylon light | glowing block, no light around it in renderer | Translate | light attachToModel | Medium | |
 | 5 | Oil (fluid) | drawn as TMCGI water | Look | fluidLook("#c:oil", plain()) | High | |
+| 5b | Pylon sparks (mod particles) | own particle pipeline; missed: suspect direct draw | Translate (v2) | effect + emitter (additive sprites), light | Medium | claim the particle type |
+| 5c | Control panel screen | text drawn into the mod's own texture each tick; renderer shows it frozen | Translate (v2) | dynamicTexture + model quad, emissive | High | the mod's own input handling stays as it is |
 | 6 | Portal distortion shader | custom post-process | Impossible | — | — | tell the user |
 ```
 

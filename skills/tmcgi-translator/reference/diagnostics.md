@@ -19,6 +19,7 @@ Default 5 seconds, 1–60. Keep the target content on screen while it runs.
 - `direct_draws`: GPU draws in Minecraft's world pass during the window, grouped by pipeline and by the first calling class outside Minecraft, rendering libraries, Fabric and TMCGI. An entry with a `mod` and `class` and `"suspect": true` is a mod drawing past the submit system — **TMCGI never sees it**; a translator must take it over. Entries of mod `minecraft` are expected. A mod drawing with raw OpenGL/Vulkan outside Minecraft's render passes is not visible here at all.
 - `unhandled_calls`: submit methods TMCGI does not record, per entity or block entity type.
 - `drew_nothing`: types whose drawing produced no record in some frame (may be harmless for one frame — e.g. a mob out of view; repeated counts matter).
+- `particles_dropped`: particles left out, by texture, particle type and reason: `texture_missing` (no such texture), `texture_not_ready` (could not be read for 2 s), `over_limit` (more quads than one frame carries), `drew_nothing` (a particle group that is not quads made no record).
 - `failures`: the first error of each kind (capture errors, vertex limits, a translator's `Surface` that could not be read: `translator_surface ...`, a texture name that does not exist: `translator_texture ...`).
 
 The lists other than `direct_draws` accumulate since game start (up to 2000 entries each).
@@ -28,13 +29,13 @@ The lists other than `direct_draws` accumulate since game start (up to 2000 entr
 One status line per translator, for example:
 
 ```
-translator=example_tmcgi:example mod=example_tmcgi state=active api=v1+ priority=0 errors=0 frame_ms=0.012 peak_ms=0.090 hook_calls=1520 models=12 shown=9 parts=14 quads=3400 lights=3 views=0 rigs=1 rig_instances=4 rig_shown=4 rig_parts=36 targets=example
+translator=example_tmcgi:example mod=example_tmcgi state=active api=v2+ priority=0 errors=0 frame_ms=0.012 peak_ms=0.090 hook_calls=1520 models=12 shown=9 parts=14 quads=3400 lights=3 views=0 rigs=1 rig_instances=4 rig_shown=4 rig_parts=36 targets=example
 ```
 
 - `state`: `active`, `off` (switched off in settings), `paused` (after errors), `inactive(api v2+ not in v1)` (TMCGI too old for the translator's range), `outdated(api v1-v1 not in v2-v3)` (the translator's range is older than what TMCGI provides).
 - `api`: the translator's declared range.
 - `frame_ms` / `peak_ms`: time in your hooks and frame tasks per frame (average / peak).
-- Counts of every primitive: use them to confirm things exist and are shown, and that they go back down after cleanup.
+- Counts of the primitives: use them to confirm things exist and are shown, and that they go back down after cleanup. Screen buffers are counted in `views`. Effects and dynamic textures have no count here yet: log your own.
 
 ## Log lines
 

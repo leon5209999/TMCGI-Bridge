@@ -48,6 +48,16 @@ public interface Translator {
      */
     int texture(String key, Surface surface);
 
+    /**
+     * The dynamic texture of this key (see {@link DynamicTexture}), made when it does not exist yet (keys are this translator's own): a texture whose pixels the
+     * translator writes at any time, for screens and displays. Asked again with the same size it is the same texture; with another size it starts anew (transparent
+     * black) at that size, under the same id.
+     *
+     * @throws IllegalArgumentException for a null key, or a width or height below 1 or above {@link DynamicTexture#MAX_SIZE}
+     * @since API v2 (declare "v2+": on a TMCGI with API v1 this method does not exist)
+     */
+    DynamicTexture dynamicTexture(String key, int width, int height);
+
     /** The model of this key, made when it does not exist yet (keys are this translator's own). It shows nothing until it has a mesh. */
     Model model(String key);
 
@@ -107,8 +117,24 @@ public interface Translator {
     /** The light of this key, made when it does not exist yet (keys are this translator's own). */
     Light light(String key);
 
+    /**
+     * The particle effect of this key, made when it does not exist yet (keys are this translator's own). See {@link Effect}.
+     *
+     * @since API v2 (declare "v2+": on a TMCGI with API v1 this method does not exist)
+     */
+    Effect effect(String key);
+
     /** The extra view of this key, made when it does not exist yet (keys are this translator's own). See {@link View} for its cost. */
     View view(String key);
+
+    /**
+     * The screen buffer of this key (see {@link ScreenBuffer}): the main picture's depth, or a mask of chosen entities and models, as a texture Minecraft knows.
+     * Made when it does not exist yet (keys are this translator's own, apart from the views'); asked again with another kind, it changes to that kind.
+     *
+     * @throws IllegalArgumentException for a null key or kind
+     * @since API v2 (declare "v2+": on a TMCGI with API v1 this method does not exist)
+     */
+    ScreenBuffer screenBuffer(String key, ScreenBuffer.Kind kind);
 
     /**
      * Sees every part TMCGI captures of a channel (ENTITIES, BLOCK_ENTITIES or CUSTOM_GEOMETRY) before it is sent, and may change how it is shown or leave it out:

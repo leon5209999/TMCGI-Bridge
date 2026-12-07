@@ -26,11 +26,14 @@ The TMCGI renderer is a closed, separate Unreal Engine program. You cannot see i
 | Weather | Drives the renderer's sky, clouds, fog, rain/snow, wind | Smoothly blended; values you do not set stay as Minecraft has them. |
 | `lightning` | A flash of light in the sky at that place | Light only. |
 | View | A second camera rendering the full scene into a texture, copied back to Minecraft about a frame later | Roughly the cost of the main picture per update. |
-| Block/fluid look | Changes how the renderer builds the world's sections and far terrain | Re-sends the loaded world on each change. |
+| Block/fluid look | Changes how the renderer builds the world's sections and far terrain | Re-sends the loaded world on each change. Lava glows at level 8 unless a look sets another (`FluidLook.glow`); a labPBR pack's emission for its texture adds to it. |
+| Effect (v2) | Niagara particle systems simulated on the GPU (one component per emitter), sprites or ribbons, translucent lit or additive; one point light per effect | Nothing per particle or per frame over the connection. Fixed culling bounds of 20 blocks around the effect; at most 64 effects per translator, nearest first. Not drawn while the renderer is not showing. |
+| Dynamic texture (v2) | A texture of its own, updated in place with the changed rectangle each frame | Up to 4 MB of pixels a frame for all of them together; the rest follows in the next frames. |
+| Screen buffer (v2) | Read from the main picture while it is drawn (depth, or custom depth/stencil of the marked components), shrunk and copied back to Minecraft | No extra rendering of the scene; a pass at the buffer's size, plus the marked objects in the custom depth pass. Arrives a frame or two later. |
 
 ## Things the renderer cannot do (today)
 
-- Custom shaders, materials, post-processing, screen-space effects.
+- Custom shaders, materials, post-processing, screen-space effects. (Overlays drawn by the mod in Minecraft's HUD are shown; with a screen buffer (v2) such an overlay can use the renderer's depth or a mask of chosen objects.)
 - Vertex skinning (soft deformation): rigs are rigid bones.
 - Coloured light passing through translucent entities or models (only through blocks drawn as glass).
 - Sound.

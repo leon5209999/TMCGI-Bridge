@@ -80,3 +80,28 @@ def apiRangeTest = tasks.register('apiRangeTest', JavaExec) {
     mainClass = 'dev.leon.tmcgiue.core.ApiRangeTest'
 }
 tasks.named('check') { dependsOn apiRangeTest }
+
+def effectTest = tasks.register('effectTest', JavaExec) {
+    group = 'verification'
+    description = 'Checks particle effects (API v2): the EFFECTS frame, modules in call order, and when definitions are sent.'
+    dependsOn housingCheckClasses
+    classpath = sourceSets.housingCheck.runtimeClasspath
+    mainClass = 'dev.leon.tmcgiue.core.EffectTest'
+}
+tasks.named('check') { dependsOn effectTest }
+def dynamicTextureTest = tasks.register('dynamicTextureTest', JavaExec) {
+    group = 'verification'
+    description = 'Checks dynamic textures (API v2): the DYNAMIC_TEXTURE frames, the changed rectangle, the frame budget and new connections.'
+    dependsOn housingCheckClasses
+    classpath = sourceSets.housingCheck.runtimeClasspath
+    mainClass = 'dev.leon.tmcgiue.core.DynamicTextureTest'
+}
+tasks.named('check') { dependsOn dynamicTextureTest }
+def screenBufferTest = tasks.register('screenBufferTest', JavaExec) {
+    group = 'verification'
+    description = 'Checks screen buffers (API v2): their part of the VIEWS frame and when it is sent.'
+    dependsOn housingCheckClasses
+    classpath = sourceSets.housingCheck.runtimeClasspath
+    mainClass = 'dev.leon.tmcgiue.core.ScreenBufferTest'
+}
+tasks.named('check') { dependsOn screenBufferTest }

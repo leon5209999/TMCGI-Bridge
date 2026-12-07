@@ -1,14 +1,14 @@
 # API guide
 
-Written for **TMCGI API v1**.
+Written for **TMCGI API v2** (skill version v2).
 
-Every primitive of `dev.leon.tmcgiue.api` (API v1): when to use it, what it costs, its limits, a minimal snippet. Exact signatures and full contracts are in the Javadoc of each file (linked). All objects are made from the `Translator` you get at registration.
+Every primitive of `dev.leon.tmcgiue.api` (API v1 and v2; the v2 ones are marked): when to use it, what it costs, its limits, a minimal snippet. Exact signatures and full contracts are in the Javadoc of each file (linked). All objects are made from the `Translator` you get at registration.
 
 Source: https://github.com/leon5209999/TMCGI-Bridge/tree/main/src/main/java/dev/leon/tmcgiue/api
 
 General rules:
 - All methods may be called from any thread unless noted; changes show from the next frame. Exception: `Translator.texture(String)` on the client's render thread.
-- Objects made by key (`model`, `light`, `rig`, `rigInstance`, `view`) are this translator's own: the same key returns the same object; `remove()` frees the key.
+- Objects made by key (`model`, `light`, `rig`, `rigInstance`, `view`, and in v2 `effect`, `dynamicTexture`, `screenBuffer`) are this translator's own: the same key returns the same object; `remove()` frees the key.
 - Objects show in every frame until hidden or removed; nothing has to be re-sent per frame.
 - While the translator is switched off, inactive or paused, its claims do not count and its content is not shown; TMCGI captures that content again.
 
@@ -18,11 +18,11 @@ General rules:
 [TmcgiTranslator.java](https://github.com/leon5209999/TMCGI-Bridge/blob/main/src/main/java/dev/leon/tmcgiue/api/TmcgiTranslator.java) · [TmcgiRegistrar.java](https://github.com/leon5209999/TMCGI-Bridge/blob/main/src/main/java/dev/leon/tmcgiue/api/TmcgiRegistrar.java) · [Translator.java](https://github.com/leon5209999/TMCGI-Bridge/blob/main/src/main/java/dev/leon/tmcgiue/api/Translator.java) · [TmcgiApi.java](https://github.com/leon5209999/TMCGI-Bridge/blob/main/src/main/java/dev/leon/tmcgiue/api/TmcgiApi.java)
 
 ```java
-Translator t = registrar.translator("example_tmcgi:example", "v1+").targets("example").priority(0);
+Translator t = registrar.translator("example_tmcgi:example", "v2+").targets("example").priority(0);
 ```
 [ApiRange.java](https://github.com/leon5209999/TMCGI-Bridge/blob/main/src/main/java/dev/leon/tmcgiue/api/ApiRange.java)
 - Entry point `"tmcgi"` in `fabric.mod.json`, type `TmcgiTranslator`; called once on the client thread after all mods started.
-- API range (`ApiRange`): `"vN+"` (vN and later) or `"vN-vM"`. When it does not overlap the running TMCGI's `supportedApi()` the translator is registered but inactive (logged; state `inactive` or `outdated`). `translator(id, int)` is the same as `"vN+"`.
+- API range (`ApiRange`): `"vN+"` (vN and later) or `"vN-vM"`. **New translators declare `"v2+"`**; the v2 primitives below exist only from v2 (calling one on a v1 TMCGI throws `LinkageError`). When it does not overlap the running TMCGI's `supportedApi()` the translator is registered but inactive (logged; state `inactive` or `outdated`). `translator(id, int)` is the same as `"vN+"`.
 - `targets(...)`: informational (settings page, inspect).
 - `active()`, `rendererShowing()`, `owns()`, `claimant()`: state queries for deciding whether to skip the target mod's drawing.
 - `onFrame(Runnable)`: per-frame work on the render thread; its time is the translator's `frame_ms`. Above about 2 ms on average TMCGI logs `event=slow`.
@@ -71,7 +71,7 @@ t.fluidLook("example:oil", FluidLook.plain());
 t.blockLightColor("example:pylon", 0x40A0FF);
 ```
 - **Block looks**: `auto` (TMCGI decides from what Minecraft says), `plain` (no glass effects), `glass` (refraction, coloured light through it), `hidden` (TMCGI draws nothing: you show it). `glow(0..15)`: picture only, not the light around.
-- **Fluid looks**: `auto` (by tags: water → TMCGI water, lava → glowing lava, others as Minecraft draws them), `water`, `lava`, `plain`, `hidden`.
+- **Fluid looks**: `auto` (by tags: water → TMCGI water, lava → glowing lava, others as Minecraft draws them), `water`, `lava`, `plain`, `hidden`. `glow(0..15)` for `lava` and `plain`; lava glows at 8 by default. A resource pack's labPBR emission for the fluid's texture adds to that glow.
 - **Cost**: every change re-sends the whole loaded world. Settings only, never animation.
 - Ids or tags (`#namespace:path`); an id wins over a tag; highest priority wins between translators. `null` releases.
 
@@ -161,3 +161,50 @@ Identifier tex = Identifier.parse(cam.textureId());   // draw it with Minecraft'
 - **Cost**: each update is about one more rendering of the main picture (Lumen included) plus a copy back a frame later. Keep it small (256–512 px), around 10 updates per second, `paused(true)` while unseen, `remove()` when done, switch off features it does not need.
 - `filter`: `ViewFilter.hide()` or `ViewFilter.only()` with layers (`BLOCKS`, `FAR_TERRAIN`, `ENTITIES`, `BLOCK_ENTITIES`, `MODELS`, `PARTICLES`, `HAND`), Minecraft entity ids, and your own models and rig instances. Sky, sun, clouds and fog are features, not objects.
 - Picture size 16–2048 px each side, rate 0.1–60 per second.
+- Screen buffers (v2, below) are views without a camera of their own: they share the views' limits and count as `views` in `/tmcgi translators`.
+
+## Particle effects — `effect` (API v2)
+[Effect.java](https://github.com/leon5209999/TMCGI-Bridge/blob/main/src/main/java/dev/leon/tmcgiue/api/Effect.java)
+
+```java
+Effect torch = t.effect("torch/" + id).at(x, y, z);            // or attachToEntity / attachToModel / attachToRig
+torch.emitter("flame").rate(25).blend(Effect.Blend.ADDITIVE).sprite(t.texture("minecraft:textures/particle/flame.png"))
+     .lifetime(0.6f, 0.9f).sphere(0.08f, false).velocityCone(0, 1, 0, 8, 0.6f, 1).rotation(0, 360)
+     .sizeCurve(new float[]{0, 0.2f, 1}, new float[]{0.1f, 0.3f, 0.05f}, 1)
+     .colorOverLife(4, 2, 1, 1, 1.5f, 0.3f, 0.05f, 0);         // colour above 1 glows
+torch.light(1, 0.65f, 0.35f, 1, 10).lightFlicker(0.7f);
+```
+- **When**: a mod's particles TMCGI does not capture or captures flat, effects of the mod's own (fire, smoke, sparks, magic, muzzle flashes, trails, rain), or something the translator adds. The renderer simulates and draws the particles on its GPU (Niagara): nothing per particle and nothing per frame goes over the connection.
+- **Structure** (Niagara's): an effect has up to 8 emitters; each spawns (`rate`, `burst` at each start or `trigger()`), sets every new particle's first values (init modules: `lifetime`, `sphere` / `box`, `velocityCone` / `velocityOutward`, `size`, `color`, `rotation`, `subUvFrame`), changes particles every frame (update modules: `acceleration`, `drag`, `colorOverLife` / `colorCurve`, `sizeOverLife` / `sizeCurve`, `spin`, `vortex`, `attractor`, `subUvPlay` / `subUvOverLife`, `collide`) and draws them (`sprite(texture)` or `ribbon(texture)`, `subUv(columns, rows)` for a flipbook, `blend` TRANSLUCENT lit or ADDITIVE unlit, `worldSpace`). Modules run in call order; the same module twice adds up. Up to 32 modules per emitter; `clear()` starts its list again.
+- **Units**: blocks, seconds, Minecraft's axes, positions relative to the effect. Colours linear 0–1; above 1 glows.
+- **Light**: one light per effect (`light`, `lightFlash`, `lightFlicker`, `lightShadows`), not per particle.
+- **Limits and cost**: at most 64 effects per translator are shown (nearest first), 8 emitters each. Particles are culled with fixed bounds of 20 blocks around the effect: make long trails or big explosions of several effects. `collide` uses the renderer's scene (distance fields, then the screen's depth). Changing an emitter re-sends its definition; set it up once, then only move the effect or `trigger` / `active` it.
+- **Rule 5**: when the renderer is not showing, effects are not drawn: Minecraft draws the mod's own particles then. Cancel the mod's particles only while `rendererShowing()`.
+
+## Dynamic textures — `dynamicTexture` (API v2)
+[DynamicTexture.java](https://github.com/leon5209999/TMCGI-Bridge/blob/main/src/main/java/dev/leon/tmcgiue/api/DynamicTexture.java)
+
+```java
+DynamicTexture screen = t.dynamicTexture("monitor/" + id, 192, 144);
+t.model("monitor/" + id).mesh(new Mesh().quad(screen.id(), corners)).at(x, y, z).emissive(true);
+// whenever the mod's screen changes (any thread):
+screen.fill(0, 0, 192, 16, 0xFF203040).pixels(x0, y0, w, h, argb, offset, stride);
+```
+- **When**: in-world screens, monitors, displays, maps, terminals: anything whose picture the mod changes while it is shown. The translator writes the pixels; what is shown and how the player uses it stay the mod's own logic in Minecraft.
+- **Pixels**: ARGB ints (sRGB, straight alpha), rows from the top left; a new texture is transparent black. `pixel`, `fill`, `pixels(rect)`, `pixels(all)`, `read`, `linear(true)` for smooth filtering (default sharp pixels).
+- **Cost**: the writes of one frame are merged into the rectangle around them, and only that rectangle goes to the renderer (raw pixels, written in place). Up to 1024 × 1024; all dynamic textures together send at most 4 MB a frame, the rest follows in the next frames (the newest pixels always arrive). A texture no shown model uses is not sent. Write only what changed: a cursor or one line of text costs almost nothing, a full 1024² repaint every frame costs 4 MB a frame.
+- The same key and size return the same texture; another size starts it anew under the same id. `remove()` frees it; the id stays the key's.
+
+## Screen buffers — `screenBuffer` (API v2)
+[ScreenBuffer.java](https://github.com/leon5209999/TMCGI-Bridge/blob/main/src/main/java/dev/leon/tmcgiue/api/ScreenBuffer.java)
+
+```java
+ScreenBuffer heat = t.screenBuffer("thermal", ScreenBuffer.Kind.MASK)
+    .size(320, 180).rate(30).throughWalls(true);              // the window's aspect, for square pixels
+heat.mark(entity.getId(), 255).mark(model, 128);              // 0 unmarks
+Identifier tex = Identifier.parse(heat.textureId());          // draw it in the mod's HUD
+```
+- **When**: overlays that need the world's depth or where certain things are on screen: thermal or night vision, scanners, mobs highlighted through walls. The buffer is read from the renderer's main picture itself (no other camera renders anything) and comes back as a Minecraft texture; the mod draws with it in its HUD, and TMCGI shows the HUD over its picture.
+- **Kinds**: `DEPTH` — distance along the view direction ÷ `far` (default 256 blocks) in 24 bits (r high byte, then g, b); `DEPTH_GRAY` — 8-bit grey, white near, black at `far`; `MASK` — each marked entity, model or rig instance in its value (1–255) as grey, everything else black, only where seen unless `throughWalls(true)`. Translucent parts are not in the mask.
+- **Cost**: one pass over the picture at the buffer's size plus the copy back; a mask also draws the marked objects once more (custom depth). Small sizes (a quarter of the window is plenty), `paused(true)` while unused, `remove()` when done.
+- **Timing**: it arrives a frame or two after the picture it was read from; the overlay trails a little while the camera turns.

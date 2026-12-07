@@ -53,7 +53,7 @@ dependencies {
   "id": "example_tmcgi",
   "version": "${version}",
   "name": "Example for TMCGI",
-  "description": "Shows Example's beams and pylon lights in the TMCGI renderer. Requires TMCGI API v1+ (TMCGI 0.3.0 or newer).",
+  "description": "Shows Example's beams and pylon lights in the TMCGI renderer. Requires TMCGI API v2+.",
   "license": "MIT",
   "environment": "client",
   "entrypoints": {
@@ -92,7 +92,7 @@ public final class ExampleTranslator implements TmcgiTranslator {
             LOGGER.info("Example is not installed: nothing to translate");
             return;
         }
-        Translator translator = registrar.translator("example_tmcgi:example", "v1+")  // API versions it works with
+        Translator translator = registrar.translator("example_tmcgi:example", "v2+")  // API versions it works with: start new translators at v2
             .targets("example");
         LOGGER.info("Example goes to TMCGI (TMCGI provides API {})", registrar.supportedApi());
         // Step 4 adds the claims, looks, hooks and per-frame work here.
@@ -100,7 +100,7 @@ public final class ExampleTranslator implements TmcgiTranslator {
 }
 ```
 
-- The range: `"v1+"` for "API v1 and later" — the normal choice. Use `"v1-v3"` only when you know the translator must not run on later versions. If the range does not overlap what the running TMCGI provides, the translator stays inactive (`event=inactive ... reason=api_too_old` or `reason=translator_too_old` in the log). Nothing it claims goes missing; it just does nothing.
+- The range: `"v2+"` for "API v2 and later" — the normal choice for a new translator (hard rule 2). `"v1+"` only when the user wants older TMCGI supported and no v2 primitive is used; `"v2-v4"` only when you know the translator must not run on later versions. If the range does not overlap what the running TMCGI provides, the translator stays inactive (`event=inactive ... reason=api_too_old` or `reason=translator_too_old` in the log). Nothing it claims goes missing; it just does nothing.
 - Keep the entry point free of target-mod classes if the target mod is optional, so the class loads without it.
 
 ## 3.5 Bridge from mixins to the translator

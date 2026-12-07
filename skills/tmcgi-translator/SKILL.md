@@ -1,13 +1,15 @@
 ---
 name: tmcgi-translator
 metadata:
-  tmcgi-api: v1
-description: (TMCGI API v1) Write a TMCGI translator — a small Fabric mod that makes another Minecraft mod's visuals (entities, machines, effects, lights, fluids, weather, outlines, picture-in-picture screens) show correctly in the TMCGI Unreal Engine renderer, using only TMCGI's public API. Use when asked to adapt, support, port or fix a mod "for TMCGI", or when something a mod draws is missing or wrong in the TMCGI renderer.
+  tmcgi-api: v2
+description: (TMCGI API v2) Write a TMCGI translator — a small Fabric mod that makes another Minecraft mod's visuals (entities, machines, particle effects, lights, fluids, weather, outlines, in-world screens and displays, picture-in-picture views, thermal or night vision overlays) show correctly in the TMCGI Unreal Engine renderer, using only TMCGI's public API. Use when asked to adapt, support, port or fix a mod "for TMCGI", or when something a mod draws is missing or wrong in the TMCGI renderer.
 ---
 
 # TMCGI translator
 
-> **Written for TMCGI API protocol v1.** Check the running TMCGI's API (`/tmcgi inspect` writes `tmcgi_api_version` and `tmcgi_api_supported`, or `TmcgiApi.VERSION` in the source). If it is newer than v1, this skill may not know the newest primitives — read the API's Javadoc for what was added; everything written here still holds, as the API is backward compatible.
+> **Skill version v2 — written for TMCGI API protocol v2.** Check the running TMCGI's API (`/tmcgi inspect` writes `tmcgi_api_version` and `tmcgi_api_supported`, or `TmcgiApi.VERSION` in the source). If it is newer than v2, this skill may not know the newest primitives — read the API's Javadoc for what was added; everything written here still holds, as the API is backward compatible.
+>
+> **New in API v2** (all marked `@since API v2` in the Javadoc): particle effects simulated on the renderer's GPU (`Translator.effect`, `Effect`), textures whose pixels the translator writes (`Translator.dynamicTexture`, `DynamicTexture`: screens, monitors, displays), and buffers of the renderer's main picture, its depth or a mask of chosen objects (`Translator.screenBuffer`, `ScreenBuffer`: thermal vision, scanners). The Bridge's own capture also improved: particles with a texture of their own and particles that are not quads are now captured (see [reference/capture.md](reference/capture.md)).
 
 TMCGI shows Minecraft through an Unreal Engine renderer. The TMCGI Bridge mod captures what Minecraft draws and sends it to the renderer. Most mods work without help; some draw in ways the Bridge cannot capture, or capture badly. A **translator** is a separate Fabric mod that fills that gap through the Bridge's public API (`dev.leon.tmcgiue.api`). It never changes the target mod or TMCGI.
 
@@ -19,7 +21,7 @@ TMCGI shows Minecraft through an Unreal Engine renderer. The TMCGI Bridge mod ca
 ## Hard rules
 
 1. **Only the `api` package.** Never import other TMCGI classes (`dev.leon.tmcgiue.core`, `dev.leon.tmcgiue.*`): they change between versions and Minecraft ports.
-2. **Declare the API version range.** Register with `registrar.translator(id, "v1+")` — the range of API versions the translator works with: `"vN+"` (vN and every later version; the normal choice, as the API is backward compatible) or `"vN-vM"` (only vN to vM, when you know it must not run on later ones). TMCGI checks the range against the versions it provides and leaves the translator inactive when they do not overlap. Write the same range for players in `fabric.mod.json`'s description and the README ("Requires TMCGI API v1+ (TMCGI 0.3.0 or newer)"). Do not declare TMCGI x.x.x versions.
+2. **Declare the API version range — `"v2+"` for a new translator.** Register with `registrar.translator(id, "v2+")` — the range of API versions the translator works with: `"vN+"` (vN and every later version; the normal choice, as the API is backward compatible) or `"vN-vM"` (only vN to vM, when you know it must not run on later ones). TMCGI checks the range against the versions it provides and leaves the translator inactive when they do not overlap. **Start every new translator at v2** (`"v2+"`): this skill is written for v2, v2 is what current TMCGI provides, and any v2 primitive (effects, dynamic textures, screen buffers) needs it — a translator declared `"v1+"` that calls one fails with a `LinkageError` on a v1 TMCGI. Declare `"v1+"` only when the user asks for support of older TMCGI and the translator uses no v2 primitive. Write the same range for players in `fabric.mod.json`'s description and the README ("Requires TMCGI API v2+"). Do not declare TMCGI x.x.x versions.
 3. **Soft dependency.** TMCGI goes in `suggests`, never `depends`. The translator must load and do nothing when TMCGI (or the target mod) is absent.
 4. **Layering.** Mixins and anything that runs before the `tmcgi` entry point touch only Minecraft and the target mod. API classes are used only after TMCGI has called the entry point.
 5. **Do not cancel what you do not own.** Skip the target mod's own drawing only while `translator.active()` and `translator.rendererShowing()` are both true, and only for things whose claimant (`translator.claimant(channel, id)`) is this translator or nobody. Otherwise a translator of higher priority, a paused or switched-off translator, or Minecraft's own picture (used whenever the renderer is not connected) loses it.
@@ -46,7 +48,7 @@ Do not skip step 1, and do not estimate difficulty before it. Most failed adapta
 
 - [reference/capture.md](reference/capture.md) — what the Bridge captures by itself, what it cannot, and how to check a mod against it. **Read before any estimate.**
 - [reference/design.md](reference/design.md) — how TMCGI and translators fit together, and the adaptation conventions.
-- [reference/api-guide.md](reference/api-guide.md) — every primitive: when to use it, cost, limits, a minimal snippet, link to its source.
+- [reference/api-guide.md](reference/api-guide.md) — every primitive (v1 and v2): when to use it, cost, limits, a minimal snippet, link to its source.
 - [reference/renderer.md](reference/renderer.md) — what each primitive becomes in the renderer, and what the renderer cannot do.
 - [reference/diagnostics.md](reference/diagnostics.md) — `/tmcgi inspect`, `/tmcgi missed`, `/tmcgi translators`, log lines, `javap`.
 - [reference/pitfalls.md](reference/pitfalls.md) — mistakes real translators made.

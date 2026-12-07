@@ -57,7 +57,7 @@ public final class FluidLook {
     }
 
     /**
-     * How strongly it glows (0 to 15), for LAVA and PLAIN: as a block giving light of this level. Without it lava glows at 15 and the others at the light their
+     * How strongly it glows (0 to 15), for LAVA and PLAIN: as a block giving light of this level. Without it lava glows at 8 and the others at the light their
      * block gives. Only the picture, not the light around it.
      *
      * @throws IllegalArgumentException outside 0 to 15

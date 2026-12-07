@@ -42,7 +42,9 @@ import java.util.concurrent.Executors;
  * Particles. Minecraft simulates them and puts every textured quad of a particle (also the ones of other mods) in a QuadParticleRenderState; this reads the
  * quads, exactly as Minecraft would draw them (position relative to the camera, the sprite's uv in its atlas, colour, light), and sends them as one PARTICLES
  * frame per rendered frame. The renderer only draws them. The atlases they use are put together from the sprites on a worker thread and sent once as ATLAS
- * frames; a particle whose atlas is not there yet is not sent.
+ * frames; a particle whose atlas is not there yet is not sent. A particle drawn from a texture of its own (not an atlas) gets it as an atlas of one picture, uv 0 to 1.
+ * Particles drawn with models, items or custom geometry are not quads: EntityCapture records them (recordParticleGroups). What is left out for longer than a
+ * moment is written in the missed report (particles_dropped).
  * <p>
  * The renderer lights the particles with its own light, so Minecraft's brightness is not sent. What is sent is how much a particle shines by itself: Minecraft
  * gives a particle the light of the world where it is (Particle.getLightCoords: LightCoordsUtil.getLightCoords at its block), and a particle that glows (flames,
@@ -63,6 +65,11 @@ final class ParticleCapture {
     private final Set<Identifier> pending = ConcurrentHashMap.newKeySet();
     /** When an atlas that could not be put together may be tried again (nanoTime): during a resource reload its sprites are not there yet. */
     private final Map<Identifier, Long> retryAt = new ConcurrentHashMap<>();
+    /** Since when (nanoTime) the groups of a texture have been left out, while they are; reported as dropped after DROPPED_AFTER. */
+    private final Map<Identifier, Long> leftOutSince = new ConcurrentHashMap<>();
+    /** What was reported as dropped once already (more only while a report window is open). */
+    private final Set<String> droppedSeen = ConcurrentHashMap.newKeySet();
+    private static final long DROPPED_AFTER = 2_000_000_000L;
     private final ExecutorService worker = Executors.newSingleThreadExecutor(runnable -> {
         Thread thread = new Thread(runnable, "TMCGI-Particle-Atlas");
         thread.setDaemon(true);
@@ -102,13 +109,42 @@ final class ParticleCapture {
         }
     }
 
-    /** Once per rendered frame, after the extraction of the level. */
-    void capture(Minecraft minecraft, GameRenderer renderer, Camera camera) {
+    /**
+     * The particles of this frame: Minecraft's own extraction, or one made here when Minecraft did not extract them (it does not draw the world). Null when there
+     * are none to be had. EntityCapture records the groups that are not quads from the same state.
+     */
+    static ParticlesRenderState state(Minecraft minecraft, GameRenderer renderer, Camera camera) {
+        if (minecraft.level == null || camera == null || !camera.isInitialized()) {
+            return null;
+        }
+        try {
+            LevelRenderState levelState = renderer.gameRenderState().levelRenderState;
+            CameraRenderState cameraState = levelState.cameraRenderState;
+            ParticlesRenderState state = levelState.particlesRenderState;
+            if (state.particles.isEmpty() && cameraState.cullFrustum != null) {
+                state = new ParticlesRenderState();
+                minecraft.particleEngine.extract(state, cameraState.cullFrustum, camera, minecraft.getDeltaTracker().getGameTimeDeltaPartialTick(false));
+            }
+            return state;
+        } catch (RuntimeException e) {
+            if (!stateWarned) {
+                stateWarned = true;
+                TmcgiUeBridgeClient.LOGGER.warn("The particles could not be extracted", e);
+            }
+            return null;
+        }
+    }
+
+    private static boolean stateWarned;
+
+    /** Once per rendered frame, after the extraction of the level; particles is this frame's state (see state). */
+    void capture(Minecraft minecraft, GameRenderer renderer, Camera camera, ParticlesRenderState particles) {
         if (generation != connection.epoch()) {
             generation = connection.epoch();
             exported.clear();
             pending.clear();
             retryAt.clear();
+            leftOutSince.clear();
             sentEmpty = false;
         }
         level = minecraft.level;
@@ -121,21 +157,17 @@ final class ParticleCapture {
         cameraZ = position.z;
         worldLight.clear();
         hooked = Translators.any() && dev.leon.tmcgiue.core.TranslatorRegistry.INSTANCE.hasParticleHooks();
-        // For the next frame's extraction (Minecraft extracts before this runs): the quads' type ids, only while someone hooks particles.
-        ParticleTypes.recording = hooked;
+        reporting = dev.leon.tmcgiue.core.MissedReport.INSTANCE.collectingDraws();
+        // For the next frame's extraction (Minecraft extracts before this runs): the quads' type ids, only while someone hooks particles or a missed report is open.
+        ParticleTypes.recording = hooked || reporting;
         groups = new ByteArrayOutputStream(64 * 1024);
         groupCount = 0;
         quadTotal = 0;
         try {
-            LevelRenderState levelState = renderer.gameRenderState().levelRenderState;
-            CameraRenderState cameraState = levelState.cameraRenderState;
-            ParticlesRenderState state = levelState.particlesRenderState;
-            if (state.particles.isEmpty() && cameraState.cullFrustum != null) {
-                // Minecraft did not extract them for this frame (it does not draw the world): do it here.
-                state = new ParticlesRenderState();
-                minecraft.particleEngine.extract(state, cameraState.cullFrustum, camera, minecraft.getDeltaTracker().getGameTimeDeltaPartialTick(false));
+            if (particles != null) {
+                // Every group: one a mod made may submit quads and models both (the models are EntityCapture's, this recorder leaves them).
+                particles.submit(collector, renderer.gameRenderState().levelRenderState.cameraRenderState);
             }
-            state.submit(collector, cameraState);
         } catch (RuntimeException e) {
             if (!warned) {
                 warned = true;
@@ -189,15 +221,25 @@ final class ParticleCapture {
             return;
         }
         for (SingleQuadParticle.Layer layer : state.layers()) {
-            if (quadTotal >= MAX_QUADS) {
-                return;
-            }
             Identifier atlas = layer.textureAtlasLocation();
-            if (!atlasReady(atlas)) {
+            if (quadTotal >= MAX_QUADS) {
+                dropped(atlas, "over_limit", state, layer);
                 continue;
             }
+            if (!atlasReady(atlas)) {
+                long now = System.nanoTime();
+                Long since = leftOutSince.putIfAbsent(atlas, now);
+                if (since != null && now - since > DROPPED_AFTER) {
+                    dropped(atlas, Minecraft.getInstance().getTextureManager().getTexture(atlas) == null ? "texture_missing" : "texture_not_ready", state, layer);
+                }
+                continue;
+            }
+            leftOutSince.remove(atlas);
             quads.clear();
             state.buildLayer(layer, quads);
+            if (quads.vertices / 4 > MAX_QUADS - quadTotal) {
+                dropped(atlas, "over_limit", state, layer);
+            }
             int count = Math.min(quads.vertices / 4, MAX_QUADS - quadTotal);
             if (count <= 0) {
                 continue;
@@ -272,6 +314,38 @@ final class ParticleCapture {
     }
 
     private boolean hooked;
+    /** A missed report window is open: the dropped groups are counted in every frame. */
+    private boolean reporting;
+
+    /**
+     * A layer of particles that is left out (reason: texture_missing, texture_not_ready, over_limit), into the missed report: the first time for each texture, reason
+     * and types, and in every frame while a report window is open. The particle types are known while they are recorded (ParticleTypes.recording).
+     */
+    private void dropped(Identifier texture, String reason, QuadParticleRenderState state, SingleQuadParticle.Layer layer) {
+        String types = "?";
+        if (state instanceof ParticleTypes.Recorded recorded) {
+            List<String> list = recorded.tmcgiue$types(layer);
+            if (list != null) {
+                java.util.TreeSet<String> distinct = new java.util.TreeSet<>();
+                for (String type : list) {
+                    if (type != null) {
+                        distinct.add(type);
+                    }
+                }
+                if (!distinct.isEmpty()) {
+                    types = String.join(",", distinct.size() > 4 ? List.copyOf(distinct).subList(0, 4) : distinct) + (distinct.size() > 4 ? ",..." : "");
+                }
+            }
+        }
+        String key = texture + " | " + reason + " | " + types;
+        if (droppedSeen.add(key)) {
+            TmcgiUeBridgeClient.LOGGER.info("Particles with the texture {} are left out ({}, types {})", texture, reason, types);
+        } else if (!reporting) {
+            return;
+        }
+        dev.leon.tmcgiue.core.MissedReport.INSTANCE.particlesDropped(texture.toString(), reason, types, "submitQuadParticleGroup");
+    }
+
     private final float[] corners = new float[12];
     private final Hooked particle = new Hooked();
 
@@ -398,6 +472,16 @@ final class ParticleCapture {
         if (later != null && System.nanoTime() - later < 0) {
             return false;
         }
+        if (!(texture instanceof TextureAtlas)) {
+            // A texture of its own: an atlas of one picture. Read here, on the render thread, where a DynamicTexture's pixels are changed.
+            if (exportPicture(location)) {
+                exported.put(location, texture);
+                retryAt.remove(location);
+                return true;
+            }
+            retryAt.put(location, System.nanoTime() + 2_000_000_000L);
+            return false;
+        }
         if (pending.add(location) && texture instanceof TextureAtlas atlas) {
             worker.execute(() -> {
                 try {
@@ -417,6 +501,30 @@ final class ParticleCapture {
             });
         }
         return false;
+    }
+
+    /** A texture that is not an atlas, sent as an ATLAS of that one picture (the particles' uv are 0 to 1 in it). False when its pixels cannot be had (yet). */
+    private boolean exportPicture(Identifier location) {
+        byte[] png = EntityCapture.readRuntimeTexture(location);
+        if (png.length == 0) {
+            png = EntityCapture.readResource(location);
+        }
+        // The size from the png's header (IHDR: width and height, big endian, at 16 and 20).
+        if (png.length < 24 || png[12] != 'I' || png[13] != 'H' || png[14] != 'D' || png[15] != 'R') {
+            return false;
+        }
+        int width = ByteBuffer.wrap(png, 16, 4).getInt();
+        int height = ByteBuffer.wrap(png, 20, 4).getInt();
+        if (width <= 0 || height <= 0) {
+            return false;
+        }
+        byte[] name = location.toString().getBytes(StandardCharsets.UTF_8);
+        ByteBuffer frame = ByteBuffer.allocate(5 + 2 + name.length + 8 + 4 + png.length).order(ByteOrder.LITTLE_ENDIAN);
+        frame.putInt(frame.capacity() - 4).put((byte) BridgeProtocol.ATLAS);
+        frame.putShort((short) name.length).put(name).putInt(width).putInt(height).putInt(png.length).put(png);
+        connection.send(frame.array());
+        TmcgiUeBridgeClient.LOGGER.info("The particle texture {} was sent as an atlas of one picture ({} x {}, {} KB)", location, width, height, png.length / 1024);
+        return true;
     }
 
     /** ATLAS 21: uint16 length + atlas name, int32 width, int32 height, uint32 size + png: the first frame of every sprite, at its place (inside its padding). */

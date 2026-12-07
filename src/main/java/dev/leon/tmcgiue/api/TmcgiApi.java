@@ -21,11 +21,12 @@ public final class TmcgiApi {
      *
      * <p>v1 (0.3.0): registration, channel switches, claims, hooks, textures, surfaces and models (opaque and guide materials, transform), rigs, lights, weather,
      * extra views (with filters), block and fluid looks.
+     * <br>v2: particle effects ({@link Translator#effect}, {@link Effect}).
      */
-    public static final int VERSION = 1;
+    public static final int VERSION = 2;
 
     /**
-     * The API versions this TMCGI provides: from the oldest it still supports to {@link #VERSION}. Today v1 only. As the API stays backward compatible the
+     * The API versions this TMCGI provides: from the oldest it still supports to {@link #VERSION}: v1 to v2. As the API stays backward compatible the
      * oldest normally stays v1; it moves up only if TMCGI ever has to drop an old version, and translators whose range ends before it are then inactive.
      * A translator is active when its range ({@link TmcgiRegistrar#translator(String, String)}) overlaps this one.
      */

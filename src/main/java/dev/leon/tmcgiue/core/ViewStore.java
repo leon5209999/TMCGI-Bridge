@@ -38,6 +38,34 @@ public final class ViewStore {
         });
     }
 
+    /** Sources of a view's picture: its own camera, or a buffer of the main picture (api.ScreenBuffer.Kind's ordinal + 1). */
+    public static final int SOURCE_CAMERA = 0, SOURCE_DEPTH = 1, SOURCE_DEPTH_GRAY = 2, SOURCE_MASK = 3;
+
+    /**
+     * The screen buffer of a key (API v2): a view whose picture is read from the main picture instead of a camera of its own. Its keys are apart from the views'.
+     */
+    public dev.leon.tmcgiue.api.ScreenBuffer screenBuffer(String translator, String key, dev.leon.tmcgiue.api.ScreenBuffer.Kind kind) {
+        if (key == null || kind == null) {
+            throw new IllegalArgumentException("A screen buffer needs a key and a kind");
+        }
+        ViewImpl view = views.computeIfAbsent(translator + "\u0000\u0000screen\u0000" + key, k -> {
+            ViewImpl made = new ViewImpl(translator, key, nextId.getAndIncrement());
+            made.width = 256;
+            made.height = 144;
+            made.rate = 30.0f;
+            made.source = kind.ordinal() + 1;
+            made.mapKey = k;
+            byId.put(made.id, made);
+            dirty = true;
+            return made;
+        });
+        if (view.source != kind.ordinal() + 1) {
+            view.source = kind.ordinal() + 1;
+            dirty = true;
+        }
+        return view.screen;
+    }
+
     /** A view as the platform sees it. */
     public record Snapshot(int id, String translator, int width, int height) {
     }
@@ -110,6 +138,20 @@ public final class ViewStore {
         for (ViewImpl view : sent) {
             size += 1 + 4 + 4 + 4 * view.filterIds.length;
         }
+        List<int[]> marks = new ArrayList<>();
+        for (ViewImpl view : sent) {
+            int[] pairs;
+            synchronized (view.marks) {
+                pairs = new int[view.marks.size() * 2];
+                int i = 0;
+                for (Map.Entry<Integer, Integer> mark : view.marks.entrySet()) {
+                    pairs[i++] = mark.getKey();
+                    pairs[i++] = mark.getValue();
+                }
+            }
+            marks.add(pairs);
+            size += 1 + 4 + 1 + 4 + pairs.length / 2 * 5;
+        }
         ByteBuffer buffer = BridgeProtocol.frame(BridgeProtocol.VIEWS, size);
         buffer.putShort((short) sent.size());
         for (int v = 0; v < sent.size(); v++) {
@@ -130,6 +172,16 @@ public final class ViewStore {
             buffer.put((byte) view.filterMode).putInt(view.filterLayers).putInt(ids.length);
             for (int id : ids) {
                 buffer.putInt(id);
+            }
+        }
+        // API v2, after the filters: per view in the same order, its source (SOURCE_*), the depth's far distance (blocks), whether the mask goes through walls,
+        // and the marks of a mask (record id, value 1 to 255).
+        for (int v = 0; v < sent.size(); v++) {
+            ViewImpl view = sent.get(v);
+            int[] pairs = marks.get(v);
+            buffer.put((byte) view.source).putFloat(view.far).put((byte) (view.throughWalls ? 1 : 0)).putInt(pairs.length / 2);
+            for (int i = 0; i < pairs.length; i += 2) {
+                buffer.putInt(pairs[i]).put((byte) pairs[i + 1]);
             }
         }
         return buffer.array();
@@ -163,11 +215,20 @@ public final class ViewStore {
         volatile int filterMode;
         volatile int filterLayers;
         volatile int[] filterIds = new int[0];
+        /** SOURCE_*; a screen buffer's far distance, through walls, and marks (record id to value). */
+        volatile int source = SOURCE_CAMERA;
+        volatile float far = 256.0f;
+        volatile boolean throughWalls;
+        final Map<Integer, Integer> marks = new LinkedHashMap<>();
+        /** The key in views (a screen buffer's is apart from the views'). */
+        String mapKey;
+        final ScreenImpl screen = new ScreenImpl(this);
 
         ViewImpl(String translator, String key, int id) {
             this.translator = translator;
             this.key = key;
             this.id = id;
+            this.mapKey = translator + "\u0000" + key;
         }
 
         @Override
@@ -269,10 +330,118 @@ public final class ViewStore {
 
         @Override
         public void remove() {
-            if (views.remove(translator + "\u0000" + key, this)) {
+            if (views.remove(mapKey, this)) {
                 byId.remove(id);
                 dirty = true;
             }
+        }
+    }
+
+    /** A screen buffer: the API side of a view whose source is the main picture. */
+    private final class ScreenImpl implements dev.leon.tmcgiue.api.ScreenBuffer {
+        private final ViewImpl view;
+
+        ScreenImpl(ViewImpl view) {
+            this.view = view;
+        }
+
+        @Override
+        public String key() {
+            return view.key;
+        }
+
+        @Override
+        public Kind kind() {
+            int source = view.source;
+            return source >= SOURCE_DEPTH && source <= SOURCE_MASK ? Kind.values()[source - 1] : Kind.DEPTH;
+        }
+
+        @Override
+        public dev.leon.tmcgiue.api.ScreenBuffer size(int width, int height) {
+            view.size(width, height);
+            return this;
+        }
+
+        @Override
+        public dev.leon.tmcgiue.api.ScreenBuffer rate(float perSecond) {
+            view.rate(perSecond);
+            return this;
+        }
+
+        @Override
+        public dev.leon.tmcgiue.api.ScreenBuffer paused(boolean paused) {
+            view.paused(paused);
+            return this;
+        }
+
+        @Override
+        public dev.leon.tmcgiue.api.ScreenBuffer far(float blocks) {
+            view.far = Float.isNaN(blocks) ? 256.0f : Math.max(1.0f, Math.min(100000.0f, blocks));
+            dirty = true;
+            return this;
+        }
+
+        @Override
+        public dev.leon.tmcgiue.api.ScreenBuffer throughWalls(boolean through) {
+            view.throughWalls = through;
+            dirty = true;
+            return this;
+        }
+
+        @Override
+        public dev.leon.tmcgiue.api.ScreenBuffer mark(int entityId, int value) {
+            setMark(entityId, value);
+            return this;
+        }
+
+        @Override
+        public dev.leon.tmcgiue.api.ScreenBuffer mark(dev.leon.tmcgiue.api.Model model, int value) {
+            setMark(ModelStore.objectId(view.translator, model), value);
+            return this;
+        }
+
+        @Override
+        public dev.leon.tmcgiue.api.ScreenBuffer mark(dev.leon.tmcgiue.api.RigInstance instance, int value) {
+            setMark(RigStore.objectId(view.translator, instance), value);
+            return this;
+        }
+
+        private void setMark(int id, int value) {
+            int clamped = Math.max(0, Math.min(255, value));
+            synchronized (view.marks) {
+                Integer old = clamped == 0 ? view.marks.remove(id) : view.marks.put(id, clamped);
+                if (old == null ? clamped == 0 : old == clamped) {
+                    return;
+                }
+            }
+            dirty = true;
+        }
+
+        @Override
+        public dev.leon.tmcgiue.api.ScreenBuffer clearMarks() {
+            synchronized (view.marks) {
+                if (view.marks.isEmpty()) {
+                    return this;
+                }
+                view.marks.clear();
+            }
+            dirty = true;
+            return this;
+        }
+
+        @Override
+        public String textureId() {
+            return view.textureId();
+        }
+
+        @Override
+        public long pictures() {
+            return view.pictures;
+        }
+
+        @Override
+        public void remove() {
+            view.remove();
         }
     }
 }

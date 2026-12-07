@@ -41,7 +41,16 @@ Mistakes real translators made, roughly by how much damage they did. Check your 
 23. **Expecting sound.** The renderer is silent. Anything that should be heard (thunder for `lightning`) is played in Minecraft by the translator.
 24. **Expecting Minecraft's lighting.** The renderer lights everything physically: a translucent overlay that was nearly full-bright in Minecraft can be dark in a cave. For overlays use `GUIDE` with `lighting(0)`.
 25. **No fallback reason.** Every case left to TMCGI's capture needs one log line with the reason; otherwise "nothing happened" cannot be told apart from "not handled on purpose".
-26. **Status without your primitives.** If the translator uses something, make sure its counts appear in `/tmcgi translators` (they do for all API primitives); otherwise "all zeros" means nothing.
+26. **Status without your primitives.** If the translator uses something, make sure its counts appear in `/tmcgi translators`; otherwise "all zeros" means nothing. Models, lights, views (screen buffers included) and rigs are counted there; effects and dynamic textures are not yet: log your own counts for them.
+
+## API v2
+
+27a. **v2 calls behind a v1 range.** A translator declared `"v1+"` that calls `effect`, `dynamicTexture` or `screenBuffer` throws `LinkageError` on a v1 TMCGI. Declare `"v2+"` (the default for new translators).
+27b. **Effects that outgrow their bounds.** An effect's particles are culled with fixed bounds of 20 blocks around its place: a long trail or a big explosion in one effect pops out of view. Split it into several effects.
+27c. **Rebuilding an emitter every frame.** Each change to an emitter's modules re-sends its definition. Set emitters up once; per frame only move the effect, or `trigger()` / `active()` it.
+27d. **Cancelling particles without checking.** Effects are drawn only while the renderer shows; cancel the mod's own particles only per hard rule 5, or they vanish when the renderer is closed.
+27e. **Repainting a whole dynamic texture.** Writes are merged into one rectangle per frame; a full repaint of a large texture every frame uses the whole 4 MB budget and delays the others. Write only what changed.
+27f. **Screen buffers in another aspect.** A buffer covers the whole picture: give it the window's aspect, or its pixels are stretched. Expect it a frame or two late, and remember translucent things are not in a mask.
 
 ## Performance
 

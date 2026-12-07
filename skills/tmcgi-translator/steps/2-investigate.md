@@ -28,7 +28,7 @@ The triage table, the target mod's jar, a JDK (`javap` is enough; a full decompi
 | Library models (GeckoLib, Azurelib and similar) | renderer extends the library's base renderer | Captured as custom geometry, re-sent every frame, animation by vertex positions | Claim + `rig` (see the GeckoLib example) |
 | Own render pipeline / direct GPU draws | own `RenderPipeline`, `GpuBuffer`, `RenderPass`, `BufferBuilder` uploads, or GL/Vulkan calls | Nothing (appears in `missed` as a suspect direct draw) | Take the data at its source, submit `model`s |
 | Cached / instanced geometry (built once, drawn many times) | builds buffers on a worker thread, draws them each frame | Nothing, or only part | Hook the *build* (data source), not the draw; submit `model`s per section/chunk |
-| Particles | particle classes, particle providers | Captured as quads (or not at all if drawn specially) | `hookParticles`, or claim the particle type and show something else |
+| Particles | particle classes, particle providers | Captured as quads, or as a stand-in entity when not quads; dropped ones are listed in `/tmcgi missed` → `particles_dropped` | `hookParticles`; or claim the particle type and show an `effect` (v2) instead |
 | World-space overlays (lines, outlines, boxes) | debug-line style pipelines, `LINES` render types | Often nothing | `Mesh.line` + `Material.GUIDE` |
 
 ## 2.3 Choose the hook point

@@ -22,6 +22,7 @@ public final class MissedReport {
     private final Map<String, LongAdder> emptyEntities = new ConcurrentHashMap<>();
     private final Map<String, String> failures = new ConcurrentHashMap<>();
     private final Map<String, LongAdder> directDraws = new ConcurrentHashMap<>();
+    private final Map<String, LongAdder> droppedParticles = new ConcurrentHashMap<>();
     private volatile long windowEnd;
     private volatile long windowStart;
 
@@ -36,6 +37,14 @@ public final class MissedReport {
     /** An entity or block entity type whose drawing made no record at all in a frame (it is drawn some other way, or not at all). */
     public void emptyDrawing(String type) {
         count(emptyEntities, type);
+    }
+
+    /**
+     * Particles that were left out: their texture, why (texture_missing, texture_not_ready, over_limit, drew_nothing), their particle type ids ("?" when not known)
+     * and the call that drew them (submitQuadParticleGroup, or the class of a particle group that is not quads).
+     */
+    public void particlesDropped(String texture, String reason, String particleTypes, String call) {
+        count(droppedParticles, texture + " | " + reason + " | " + particleTypes + " | " + call);
     }
 
     /** Something that failed to be captured (the first failure of each kind is kept). */
@@ -81,7 +90,9 @@ public final class MissedReport {
         tree.put("about", "What Minecraft drew that TMCGI did not capture. direct_draws: GPU draws in the world pass during the window; an entry with a mod and a class "
             + "is a mod that draws past the submit system (TMCGI never sees it: a translator has to take it over). Entries marked minecraft are Minecraft's own and expected. "
             + "A mod that draws with OpenGL or Vulkan itself (not through Minecraft's render passes) is not seen here. unhandled_calls: submit calls TMCGI does not "
-            + "record. drew_nothing: types whose drawing made no record in a frame. failures: first error of each kind.");
+            + "record. drew_nothing: types whose drawing made no record in a frame. particles_dropped: particles left out (texture_missing: no such texture; "
+            + "texture_not_ready: its texture could not be read for 2 s; over_limit: more quads than one frame carries; drew_nothing: a group that is not quads made no "
+            + "record), by texture, particle types (? unless recorded while a window was open) and call. failures: first error of each kind.");
         double seconds = windowStart == 0 ? 0 : (Math.min(System.nanoTime(), windowEnd) - windowStart) / 1.0e9;
         tree.put("window_seconds", Math.round(seconds * 10.0) / 10.0);
         List<Object> draws = new ArrayList<>();
@@ -118,6 +129,18 @@ public final class MissedReport {
             empty.add(item);
         }
         tree.put("drew_nothing", empty);
+        List<Object> particles = new ArrayList<>();
+        for (Map.Entry<String, Long> entry : sorted(droppedParticles)) {
+            String[] parts = entry.getKey().split(" \\| ");
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("texture", parts[0]);
+            item.put("reason", parts.length > 1 ? parts[1] : "?");
+            item.put("particle_types", parts.length > 2 ? parts[2] : "?");
+            item.put("call", parts.length > 3 ? parts[3] : "?");
+            item.put("count", entry.getValue());
+            particles.add(item);
+        }
+        tree.put("particles_dropped", particles);
         Map<String, Object> failed = new LinkedHashMap<>(new java.util.TreeMap<>(failures));
         tree.put("failures", failed);
         return tree;

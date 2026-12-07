@@ -3,7 +3,7 @@
   "id": "tmcgi_lamp_test",
   "version": "${version}",
   "name": "TMCGI API Test Suite",
-  "description": "Test fixture for every TMCGI API primitive. Requires TMCGI API v1+ (TMCGI 0.3.0 or newer).",
+  "description": "Test fixture for every TMCGI API primitive. Requires TMCGI API v1+ (TMCGI 0.3.0 or newer); particle effects, dynamic textures and screen buffers (/tmcgieffect, /tmcgiscreen, /tmcgithermal) need API v2.",
   "authors": ["Leon Li"],
   "license": "MIT",
   "environment": "client",

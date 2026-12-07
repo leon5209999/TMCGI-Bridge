@@ -214,6 +214,9 @@ public final class BridgeProtocol {
      * Then (0.3.0, after all views) per view in the same order its filter: uint8 mode (0 everything, 1 hide the listed, 2 only the listed), uint32 layer bits
      * (api.ViewFilter.Layer ordinals: 0 blocks, 1 far terrain, 2 entities, 3 block entities, 4 models and rig instances, 5 particles, 6 first-person hand), uint32
      * count + int32 entity ids (Minecraft's, block entities', translators' stand-in ids of models and rig instances).
+     * Then (API v2, after the filters) per view in the same order: uint8 source (0 its own camera; a screen buffer, api.ScreenBuffer, read from the main picture:
+     * 1 depth in 24 bits, 2 depth as grey, 3 mask), float32 far (blocks, the depth that maps to 1), uint8 through walls (mask), uint32 count + per mark int32 entity
+     * id (as in the filter) and uint8 value 1 to 255. A screen buffer has no camera: its position, angles, field of view, show flags and filter are not used.
      */
     public static final int VIEWS = 41;
     /**
@@ -231,6 +234,31 @@ public final class BridgeProtocol {
     public static final int FLUID_TRANSLUCENT = 1, FLUID_WORLD_TINT = 2, FLUID_TAG_WATER = 4, FLUID_TAG_LAVA = 8;
     public static final int FLUID_TINT_INDEX = 127;
     public static final int FLUID_NONE = 0, FLUID_WATER = 1, FLUID_LAVA = 2, FLUID_PLAIN = 3, FLUID_HIDDEN = 4;
+    /**
+     * EFFECTS 43 (API v2): the translators' particle effects (core.EffectStore): uint16 count, per effect int32 id, uint8 flags (1 active: its emitters spawn,
+     * 2 its definition follows), uint16 trigger count (when it changes the effect starts again), float64 x, y, z (Minecraft's coordinates). The definition replaces
+     * the effect's emitters: uint8 count, per emitter int32 id (stable while the emitter lives: an emitter with the same id is changed in place, its particles stay),
+     * uint8 blend (0 translucent, 1 additive), uint8 render type (0 sprites, 1 a ribbon), uint8 flags (1 simulated in world space), int32 texture (the renderer's
+     * entity texture id, as TEXTURE sent it; -1 a soft dot), uint8 flipbook columns, uint8 rows (1, 1 one picture), float32 spawn rate (a second), int32 burst (at
+     * each start), uint16 float4 count, then the float4s: the interpreter's modules (header opcode, stage, parameter count, 0, then the parameters) in Minecraft's
+     * units (blocks, seconds) and axes; the renderer converts them (see TMCGIEffectOps.hlsl). After the emitters the effect's light: uint8 0 none, or 1 and float32
+     * r, g, b (0 to 1), brightness (1 a light level 15 block), radius (blocks), flash (seconds to fade out after each start, 0 steady), flicker (0 to 1), uint8
+     * shadows. Sent every frame while there are any, once empty after.
+     * An effect that is no longer listed is removed. The renderer forgets an effect's definition when it is removed; the mod sends it again whenever the effect was not
+     * in the previous frame.
+     */
+    public static final int EFFECTS = 43;
+
+    /**
+     * The translators' dynamic textures (TMCGI API v2, core.DynamicTextureStore): DYNAMIC_TEXTURE 44, uint8 kind, int32 the renderer's entity texture id (an id
+     * of the TEXTURE frames, whose own frame for it carries no image and is to be ignored), then by kind:
+     * 0 define: uint16 width, uint16 height, uint8 flags (1 linear filtering); the texture starts transparent black, and replaces what the id had (another size too);
+     * 1 pixels: uint16 x, y, width, height, then width * height pixels row by row from the top, 4 bytes each, B G R A (sRGB, straight alpha);
+     * 2 remove: the renderer lets go of the texture.
+     * Urgent (ahead of the sections), and in order among themselves; the renderer takes a define for an id it has not seen a TEXTURE frame of yet.
+     */
+    public static final int DYNAMIC_TEXTURE = 44;
+    public static final int DYN_DEFINE = 0, DYN_PIXELS = 1, DYN_REMOVE = 2, DYN_LINEAR = 1;
 
     /** Sent by the renderer: VIEW_MEMORY 0x9C, when it made a view's shared memory: int32 view id, int64 size, string (int32 UTF-8 length and bytes) its name, empty when it could not. */
     public static final int VIEW_MEMORY = 0x9C;
@@ -436,6 +464,32 @@ public final class BridgeProtocol {
                 }
             }
         }
+        return buffer.array();
+    }
+
+    public static byte[] dynamicTextureDefine(int id, int width, int height, boolean linear) {
+        ByteBuffer buffer = frame(DYNAMIC_TEXTURE, 1 + 4 + 2 + 2 + 1);
+        buffer.put((byte) DYN_DEFINE).putInt(id).putShort((short) width).putShort((short) height).put((byte) (linear ? DYN_LINEAR : 0));
+        return buffer.array();
+    }
+
+    /** argb: the texture's pixels, row by row, textureWidth a row; the rectangle x, y, width, height goes out as BGRA. */
+    public static byte[] dynamicTexturePixels(int id, int[] argb, int textureWidth, int x, int y, int width, int height) {
+        ByteBuffer buffer = frame(DYNAMIC_TEXTURE, 1 + 4 + 8 + width * height * 4);
+        buffer.put((byte) DYN_PIXELS).putInt(id).putShort((short) x).putShort((short) y).putShort((short) width).putShort((short) height);
+        // Little endian: an ARGB int is written as the bytes B G R A.
+        for (int row = 0; row < height; row++) {
+            int start = (y + row) * textureWidth + x;
+            for (int column = 0; column < width; column++) {
+                buffer.putInt(argb[start + column]);
+            }
+        }
+        return buffer.array();
+    }
+
+    public static byte[] dynamicTextureRemove(int id) {
+        ByteBuffer buffer = frame(DYNAMIC_TEXTURE, 1 + 4);
+        buffer.put((byte) DYN_REMOVE).putInt(id);
         return buffer.array();
     }
 

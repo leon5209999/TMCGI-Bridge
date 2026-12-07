@@ -1,0 +1,678 @@
+package dev.leon.tmcgiue.core;
+
+import dev.leon.tmcgiue.api.Effect;
+import dev.leon.tmcgiue.api.Model;
+import dev.leon.tmcgiue.api.RigInstance;
+
+import java.nio.ByteBuffer;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.IntFunction;
+import java.util.function.Predicate;
+import java.util.function.ToIntFunction;
+
+/**
+ * The translators' particle effects (API v2, version free). Translators change them from any thread; once per frame the platform calls frame, which places the
+ * effects that follow something and writes the EFFECTS frame (BridgeProtocol), at most Effect.MAX_PER_TRANSLATOR per translator, the nearest first.
+ *
+ * <p>An emitter's init and update modules are kept as the renderer's interpreter reads them (NMS_TMCGIEffectOps, TMCGIEffectOps.hlsl in the renderer's plugin):
+ * float4s, per module a header (opcode, stage, parameter count, 0) and its parameters, in call order; here in Minecraft's units and axes, the renderer converts.
+ */
+public final class EffectStore {
+    public static final EffectStore INSTANCE = new EffectStore();
+
+    /** Opcodes: the interpreter's, only added, never renumbered. Init (stage 0) below 20, update (stage 1) from 20. */
+    public static final int OP_SPHERE = 1, OP_BOX = 2, OP_LIFETIME = 3, OP_VELOCITY_CONE = 4, OP_VELOCITY_OUTWARD = 5, OP_SIZE = 6, OP_COLOR = 7,
+        OP_ROTATION = 8, OP_SUBUV_FRAME = 9, OP_ACCELERATION = 20, OP_DRAG = 21, OP_COLOR_OVER_LIFE = 22, OP_SIZE_OVER_LIFE = 23, OP_SPIN = 24, OP_VORTEX = 25,
+        OP_ATTRACTOR = 26, OP_SUBUV_PLAY = 27, OP_COLOR_CURVE = 28, OP_SIZE_CURVE = 29, OP_COLLIDE = 30;
+    /** SUBUV_PLAY modes. */
+    public static final int SUBUV_LOOP = 0, SUBUV_ONCE = 1, SUBUV_OVER_LIFE = 2;
+    /** At most this many points in a curve. */
+    public static final int MAX_CURVE_POINTS = 8;
+    /** Emitter render types and flags in the definition. */
+    public static final int RENDER_SPRITE = 0, RENDER_RIBBON = 1, EMITTER_WORLD_SPACE = 1;
+    /** The interpreter reads at most this many float4s per emitter. */
+    public static final int MAX_FLOAT4S = 128;
+    /** Record flags. */
+    public static final int FLAG_ACTIVE = 1, FLAG_DEFINITION = 2;
+
+    private final Map<String, EffectImpl> effects = new ConcurrentHashMap<>();
+    private final AtomicInteger nextId = new AtomicInteger(1);
+    private final AtomicInteger nextEmitterId = new AtomicInteger(1);
+    private final Map<String, Integer> shown = new ConcurrentHashMap<>();
+    private int sentCount;
+    private int sentEpoch = -1;
+    private long frames;
+
+    private EffectStore() {
+    }
+
+    public Effect effect(String translator, String key) {
+        return effects.computeIfAbsent(translator + "\u0000" + key, k -> new EffectImpl(translator, key, nextId.getAndIncrement()));
+    }
+
+    /** How many of a translator's effects were sent in the last frame. */
+    public int shown(String translator) {
+        return shown.getOrDefault(translator, 0);
+    }
+
+    /**
+     * The EFFECTS frame for this frame, or null when nothing has to be sent (no effects now, none last time, same connection). entityPosition: an entity's
+     * interpolated position by its id, or null when it is not loaded. texture: the renderer's texture id of a texture name (ModelStore's names), -1 when there is none
+     * (yet). Render thread.
+     */
+    public byte[] frame(double cameraX, double cameraY, double cameraZ, IntFunction<double[]> entityPosition, ToIntFunction<String> texture,
+                        Predicate<String> active, int epoch) {
+        frames++;
+        boolean newConnection = epoch != sentEpoch;
+        List<EffectImpl> placed = new ArrayList<>();
+        for (EffectImpl effect : effects.values()) {
+            if (!active.test(effect.translator) || !effect.place(entityPosition)) {
+                continue;
+            }
+            double dx = effect.px - cameraX, dy = effect.py - cameraY, dz = effect.pz - cameraZ;
+            effect.distance = dx * dx + dy * dy + dz * dz;
+            placed.add(effect);
+        }
+        placed.sort(Comparator.comparingDouble(e -> e.distance));
+        Map<String, Integer> counts = new HashMap<>();
+        List<EffectImpl> sent = new ArrayList<>();
+        for (EffectImpl effect : placed) {
+            if (counts.merge(effect.translator, 1, Integer::sum) <= Effect.MAX_PER_TRANSLATOR) {
+                sent.add(effect);
+            }
+        }
+        shown.clear();
+        counts.forEach((translator, count) -> shown.put(translator, Math.min(count, Effect.MAX_PER_TRANSLATOR)));
+        if (sent.isEmpty() && sentCount == 0 && !newConnection) {
+            return null;
+        }
+        List<byte[]> definitions = new ArrayList<>(sent.size());
+        int size = 2;
+        for (EffectImpl effect : sent) {
+            // An effect that was left out (or not sent on this connection) gets its definition again: the renderer dropped it.
+            byte[] definition = effect.definition(texture, newConnection || !effect.sentLastFrame, frames);
+            definitions.add(definition);
+            size += 4 + 1 + 2 + 24 + (definition == null ? 0 : definition.length);
+        }
+        for (EffectImpl effect : effects.values()) {
+            effect.sentLastFrame = false;
+        }
+        for (EffectImpl effect : sent) {
+            effect.sentLastFrame = true;
+        }
+        sentCount = sent.size();
+        sentEpoch = epoch;
+        ByteBuffer buffer = BridgeProtocol.frame(BridgeProtocol.EFFECTS, size);
+        buffer.putShort((short) sent.size());
+        for (int i = 0; i < sent.size(); i++) {
+            EffectImpl effect = sent.get(i);
+            byte[] definition = definitions.get(i);
+            buffer.putInt(effect.id).put((byte) ((effect.active ? FLAG_ACTIVE : 0) | (definition != null ? FLAG_DEFINITION : 0)))
+                .putShort((short) effect.triggers.get());
+            buffer.putDouble(effect.px).putDouble(effect.py).putDouble(effect.pz);
+            if (definition != null) {
+                buffer.put(definition);
+            }
+        }
+        return buffer.array();
+    }
+
+    /** An effect's light; replaced whole on a change. */
+    private record LightSetting(float r, float g, float b, float brightness, float radius, float flash, float flicker, boolean shadows) {
+    }
+
+    private static float clamp(float value, float min, float max) {
+        return Float.isFinite(value) ? Math.max(min, Math.min(value, max)) : min;
+    }
+
+    private record Attachment(int entity, ModelStore.Housing housing, RigStore.Attach rig, double dx, double dy, double dz) {
+        static final Attachment NONE = new Attachment(-1, null, null, 0, 0, 0);
+    }
+
+    private final class EffectImpl implements Effect {
+        final String translator;
+        final String key;
+        final int id;
+        volatile double x;
+        volatile double y;
+        volatile double z;
+        volatile Attachment attachment = Attachment.NONE;
+        volatile boolean active = true;
+        volatile LightSetting light;
+        /** Kept when the light is removed, for a light set again. */
+        float flash;
+        float flicker;
+        boolean shadows;
+        final AtomicInteger triggers = new AtomicInteger();
+        /** Goes up with every change of an emitter (or of the list of them). */
+        final AtomicInteger version = new AtomicInteger(1);
+        private final Map<String, EmitterImpl> emitters = new LinkedHashMap<>();
+        // Render thread (frame).
+        double px;
+        double py;
+        double pz;
+        double distance;
+        boolean sentLastFrame;
+        int sentVersion;
+        /** Some emitter's texture had no renderer id yet: its definition is built again now and then until it has. */
+        boolean texturesPending;
+        long texturesTried;
+
+        EffectImpl(String translator, String key, int id) {
+            this.translator = translator;
+            this.key = key;
+            this.id = id;
+        }
+
+        /** Where the effect is this frame (px, py, pz); false when it is off (its entity, model or rig instance not shown). */
+        boolean place(IntFunction<double[]> entityPosition) {
+            Attachment attachment = this.attachment;
+            if (attachment.rig != null) {
+                double[] at = RigStore.INSTANCE.point(attachment.rig);
+                if (at == null) {
+                    return false;
+                }
+                px = at[0];
+                py = at[1];
+                pz = at[2];
+            } else if (attachment.housing != null) {
+                ModelStore.Housing housing = attachment.housing;
+                if (housing.removed || !housing.visible) {
+                    return false;
+                }
+                ModelStore.Position position = housing.onRig ? housing.placed : housing.position;
+                if (position == null) {
+                    return false;
+                }
+                float[] t = housing.transform;
+                double ox = attachment.dx, oy = attachment.dy, oz = attachment.dz;
+                if (t != null) {
+                    px = position.x() + t[0] * ox + t[4] * oy + t[8] * oz + t[12];
+                    py = position.y() + t[1] * ox + t[5] * oy + t[9] * oz + t[13];
+                    pz = position.z() + t[2] * ox + t[6] * oy + t[10] * oz + t[14];
+                } else {
+                    px = position.x() + ox;
+                    py = position.y() + oy;
+                    pz = position.z() + oz;
+                }
+            } else if (attachment.entity != -1) {
+                double[] at = entityPosition.apply(attachment.entity);
+                if (at == null) {
+                    return false;
+                }
+                px = at[0] + attachment.dx;
+                py = at[1] + attachment.dy;
+                pz = at[2] + attachment.dz;
+            } else {
+                px = x;
+                py = y;
+                pz = z;
+            }
+            return true;
+        }
+
+        /**
+         * The definition (its emitters and light) when it has to be sent: it changed, force, or a texture may have arrived; else null. uint8 emitter count, per
+         * emitter int32 id, uint8 blend, uint8 render type, uint8 flags, int32 texture, uint8 flipbook columns, uint8 rows, float32 rate, int32 burst, uint16 float4
+         * count, the float4s; then uint8 1 when there is a light: float32 r, g, b, brightness, radius, flash seconds, flicker, uint8 shadows; else uint8 0.
+         */
+        byte[] definition(ToIntFunction<String> texture, boolean force, long frame) {
+            int current = version.get();
+            boolean retry = texturesPending && frame - texturesTried >= 30;
+            if (!force && current == sentVersion && !retry) {
+                return null;
+            }
+            List<EmitterImpl> list;
+            synchronized (this) {
+                list = new ArrayList<>(emitters.values());
+            }
+            int size = 1;
+            List<float[]> ops = new ArrayList<>(list.size());
+            for (EmitterImpl emitter : list) {
+                float[] floats = emitter.snapshot();
+                ops.add(floats);
+                size += 4 + 1 + 1 + 1 + 4 + 1 + 1 + 4 + 4 + 2 + floats.length * 4;
+            }
+            LightSetting light = this.light;
+            size += 1 + (light == null ? 0 : 7 * 4 + 1);
+            ByteBuffer buffer = ByteBuffer.allocate(size).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+            buffer.put((byte) list.size());
+            boolean pending = false;
+            for (int i = 0; i < list.size(); i++) {
+                EmitterImpl emitter = list.get(i);
+                int textureId = -1;
+                if (emitter.texture >= 0) {
+                    String name = ModelStore.INSTANCE.textureName(emitter.texture);
+                    textureId = name == null ? -1 : texture.applyAsInt(name);
+                    pending |= textureId < 0 && name != null;
+                }
+                float[] floats = ops.get(i);
+                buffer.putInt(emitter.id).put((byte) emitter.blend.ordinal()).put((byte) emitter.render)
+                    .put((byte) (emitter.worldSpace ? EMITTER_WORLD_SPACE : 0)).putInt(textureId).put((byte) emitter.subUvColumns).put((byte) emitter.subUvRows)
+                    .putFloat(emitter.rate).putInt(emitter.burst).putShort((short) (floats.length / 4));
+                for (float value : floats) {
+                    buffer.putFloat(value);
+                }
+            }
+            if (light == null) {
+                buffer.put((byte) 0);
+            } else {
+                buffer.put((byte) 1).putFloat(light.r).putFloat(light.g).putFloat(light.b).putFloat(light.brightness).putFloat(light.radius).putFloat(light.flash)
+                    .putFloat(light.flicker).put((byte) (light.shadows ? 1 : 0));
+            }
+            texturesPending = pending;
+            texturesTried = frame;
+            sentVersion = current;
+            return buffer.array();
+        }
+
+        @Override
+        public String key() {
+            return key;
+        }
+
+        @Override
+        public Effect at(double x, double y, double z) {
+            this.x = x;
+            this.y = y;
+            this.z = z;
+            return this;
+        }
+
+        @Override
+        public Effect attachToEntity(int entityId, double dx, double dy, double dz) {
+            attachment = entityId == -1 ? Attachment.NONE : new Attachment(entityId, null, null, dx, dy, dz);
+            return this;
+        }
+
+        @Override
+        public Effect attachToModel(Model model, double dx, double dy, double dz) {
+            attachment = model == null ? Attachment.NONE : new Attachment(-1, ModelStore.housing(translator, model), null, dx, dy, dz);
+            return this;
+        }
+
+        @Override
+        public Effect attachToRig(RigInstance instance, String socketOrBone, double dx, double dy, double dz) {
+            attachment = instance == null ? Attachment.NONE : new Attachment(-1, null, RigStore.attach(translator, instance, socketOrBone, dx, dy, dz), 0, 0, 0);
+            return this;
+        }
+
+        @Override
+        public synchronized Emitter emitter(String name) {
+            if (name == null) {
+                throw new IllegalArgumentException("An emitter needs a name");
+            }
+            EmitterImpl emitter = emitters.get(name);
+            if (emitter == null) {
+                if (emitters.size() >= Effect.MAX_EMITTERS) {
+                    throw new IllegalStateException("TMCGI: an effect has at most " + Effect.MAX_EMITTERS + " emitters (" + key + ")");
+                }
+                emitter = new EmitterImpl(this, name, nextEmitterId.getAndIncrement());
+                emitters.put(name, emitter);
+                version.incrementAndGet();
+            }
+            return emitter;
+        }
+
+        @Override
+        public synchronized Effect removeEmitter(String name) {
+            if (emitters.remove(name) != null) {
+                version.incrementAndGet();
+            }
+            return this;
+        }
+
+        @Override
+        public Effect active(boolean active) {
+            this.active = active;
+            return this;
+        }
+
+        @Override
+        public Effect trigger() {
+            triggers.incrementAndGet();
+            return this;
+        }
+
+        @Override
+        public void remove() {
+            effects.remove(translator + "\u0000" + key, this);
+        }
+
+        private synchronized Effect setLight(LightSetting next) {
+            if (!java.util.Objects.equals(next, light)) {
+                light = next;
+                version.incrementAndGet();
+            }
+            return this;
+        }
+
+        @Override
+        public synchronized Effect light(float r, float g, float b, float brightness, float radius) {
+            return setLight(new LightSetting(clamp(r, 0, 1), clamp(g, 0, 1), clamp(b, 0, 1), clamp(brightness, 0, 100), clamp(radius, 0, 64), flash, flicker,
+                shadows));
+        }
+
+        @Override
+        public synchronized Effect lightFlash(float seconds) {
+            flash = clamp(seconds, 0, 60);
+            LightSetting l = light;
+            return l == null ? this : setLight(new LightSetting(l.r, l.g, l.b, l.brightness, l.radius, flash, flicker, shadows));
+        }
+
+        @Override
+        public synchronized Effect lightFlicker(float amount) {
+            flicker = clamp(amount, 0, 1);
+            LightSetting l = light;
+            return l == null ? this : setLight(new LightSetting(l.r, l.g, l.b, l.brightness, l.radius, flash, flicker, shadows));
+        }
+
+        @Override
+        public synchronized Effect lightShadows(boolean shadows) {
+            this.shadows = shadows;
+            LightSetting l = light;
+            return l == null ? this : setLight(new LightSetting(l.r, l.g, l.b, l.brightness, l.radius, flash, flicker, shadows));
+        }
+
+        @Override
+        public Effect removeLight() {
+            return setLight(null);
+        }
+    }
+
+    /** One emitter; its modules as float4s (see the class comment). */
+    private static final class EmitterImpl implements Effect.Emitter {
+        final EffectImpl effect;
+        final String name;
+        final int id;
+        volatile float rate;
+        volatile int burst;
+        volatile int texture = -1;
+        volatile Effect.Blend blend = Effect.Blend.TRANSLUCENT;
+        volatile int render = RENDER_SPRITE;
+        volatile boolean worldSpace;
+        volatile int subUvColumns = 1;
+        volatile int subUvRows = 1;
+        private float[] ops = new float[64];
+        private int length;
+        private int modules;
+        private boolean full;
+
+        EmitterImpl(EffectImpl effect, String name, int id) {
+            this.effect = effect;
+            this.name = name;
+            this.id = id;
+        }
+
+        synchronized float[] snapshot() {
+            return java.util.Arrays.copyOf(ops, length);
+        }
+
+        private void changed() {
+            effect.version.incrementAndGet();
+        }
+
+        /** Adds a module: header and parameters (each four floats). Past the limits it is left out, once logged. */
+        private synchronized Effect.Emitter add(int opcode, float... parameters) {
+            int count = parameters.length / 4;
+            if (modules >= MAX_MODULES || length / 4 + 1 + count > MAX_FLOAT4S) {
+                if (!full) {
+                    full = true;
+                    Log.LOGGER.warn("[TMCGI API] event=effect_modules_full translator=" + effect.translator + " effect=" + effect.key + " emitter=" + name
+                        + " (at most " + MAX_MODULES + " modules and " + MAX_FLOAT4S + " float4s: the rest are left out)");
+                }
+                return this;
+            }
+            if (length + 4 + parameters.length > ops.length) {
+                ops = java.util.Arrays.copyOf(ops, Math.max(ops.length * 2, length + 4 + parameters.length));
+            }
+            ops[length++] = opcode;
+            ops[length++] = opcode >= 20 ? 1 : 0;
+            ops[length++] = count;
+            ops[length++] = 0;
+            for (float parameter : parameters) {
+                ops[length++] = Float.isFinite(parameter) ? parameter : 0.0f;
+            }
+            modules++;
+            changed();
+            return this;
+        }
+
+        @Override
+        public String name() {
+            return name;
+        }
+
+        @Override
+        public Effect.Emitter rate(float perSecond) {
+            float next = Float.isFinite(perSecond) ? Math.max(0.0f, Math.min(perSecond, 100000.0f)) : 0.0f;
+            if (next != rate) {
+                rate = next;
+                changed();
+            }
+            return this;
+        }
+
+        @Override
+        public Effect.Emitter burst(int count) {
+            int next = Math.max(0, Math.min(count, 100000));
+            if (next != burst) {
+                burst = next;
+                changed();
+            }
+            return this;
+        }
+
+        @Override
+        public Effect.Emitter lifetime(float min, float max) {
+            return add(OP_LIFETIME, Math.max(0.01f, min), Math.max(0.01f, max), 0, 0);
+        }
+
+        @Override
+        public Effect.Emitter sphere(float radius, boolean surfaceOnly) {
+            return add(OP_SPHERE, Math.max(0.0f, radius), surfaceOnly ? 1 : 0, 0, 0);
+        }
+
+        @Override
+        public Effect.Emitter box(float halfX, float halfY, float halfZ) {
+            return add(OP_BOX, Math.abs(halfX), Math.abs(halfY), Math.abs(halfZ), 0);
+        }
+
+        @Override
+        public Effect.Emitter velocityCone(float axisX, float axisY, float axisZ, float halfAngleDegrees, float minSpeed, float maxSpeed) {
+            return add(OP_VELOCITY_CONE, axisX, axisY, axisZ, Math.max(0.0f, Math.min(halfAngleDegrees, 180.0f)), minSpeed, maxSpeed, 0, 0);
+        }
+
+        @Override
+        public Effect.Emitter velocityOutward(float minSpeed, float maxSpeed) {
+            return add(OP_VELOCITY_OUTWARD, minSpeed, maxSpeed, 0, 0);
+        }
+
+        @Override
+        public Effect.Emitter size(float min, float max, float aspect) {
+            return add(OP_SIZE, Math.max(0.0f, min), Math.max(0.0f, max), aspect > 0.0f ? aspect : 1.0f, 0);
+        }
+
+        @Override
+        public Effect.Emitter color(float r, float g, float b, float a) {
+            return add(OP_COLOR, r, g, b, a);
+        }
+
+        @Override
+        public Effect.Emitter color(float r1, float g1, float b1, float a1, float r2, float g2, float b2, float a2) {
+            return add(OP_COLOR, r1, g1, b1, a1, r2, g2, b2, a2);
+        }
+
+        @Override
+        public Effect.Emitter rotation(float minDegrees, float maxDegrees) {
+            return add(OP_ROTATION, minDegrees, maxDegrees, 0, 0);
+        }
+
+        @Override
+        public Effect.Emitter subUvFrame(int min, int max) {
+            return add(OP_SUBUV_FRAME, Math.max(0, Math.min(min, 255)), Math.max(0, Math.min(max, 255)), 0, 0);
+        }
+
+        @Override
+        public Effect.Emitter acceleration(float x, float y, float z) {
+            return add(OP_ACCELERATION, x, y, z, 0);
+        }
+
+        @Override
+        public Effect.Emitter drag(float perSecond) {
+            return add(OP_DRAG, Math.max(0.0f, perSecond), 0, 0, 0);
+        }
+
+        @Override
+        public Effect.Emitter colorOverLife(float r1, float g1, float b1, float a1, float r2, float g2, float b2, float a2) {
+            return add(OP_COLOR_OVER_LIFE, r1, g1, b1, a1, r2, g2, b2, a2);
+        }
+
+        @Override
+        public Effect.Emitter sizeOverLife(float atBirth, float atDeath, float aspect) {
+            return add(OP_SIZE_OVER_LIFE, Math.max(0.0f, atBirth), Math.max(0.0f, atDeath), aspect > 0.0f ? aspect : 1.0f, 0);
+        }
+
+        @Override
+        public Effect.Emitter spin(float degreesPerSecond) {
+            return add(OP_SPIN, degreesPerSecond, 0, 0, 0);
+        }
+
+        @Override
+        public Effect.Emitter vortex(float axisX, float axisY, float axisZ, float strength) {
+            return add(OP_VORTEX, axisX, axisY, axisZ, strength);
+        }
+
+        @Override
+        public Effect.Emitter attractor(float x, float y, float z, float strength, float radius) {
+            return add(OP_ATTRACTOR, x, y, z, strength, Math.max(0.0f, radius), 0, 0, 0);
+        }
+
+        /** The times of a curve as two float4s (unused points far after the end), or an exception. */
+        private static float[] curveTimes(float[] times, int valuesPerPoint, float[] values) {
+            if (times == null || values == null || times.length == 0 || times.length > MAX_CURVE_POINTS) {
+                throw new IllegalArgumentException("A curve has 1 to " + MAX_CURVE_POINTS + " points");
+            }
+            if (values.length != times.length * valuesPerPoint) {
+                throw new IllegalArgumentException("A curve needs " + valuesPerPoint + " value(s) per time");
+            }
+            float[] out = new float[8];
+            float last = 0.0f;
+            for (int i = 0; i < 8; i++) {
+                if (i < times.length) {
+                    last = Math.max(last, clamp(times[i], 0, 1));
+                    out[i] = last;
+                } else {
+                    out[i] = 2.0f;
+                }
+            }
+            return out;
+        }
+
+        @Override
+        public Effect.Emitter colorCurve(float[] times, float[] rgba) {
+            float[] t = curveTimes(times, 4, rgba);
+            float[] parameters = new float[8 + rgba.length];
+            System.arraycopy(t, 0, parameters, 0, 8);
+            System.arraycopy(rgba, 0, parameters, 8, rgba.length);
+            return add(OP_COLOR_CURVE, parameters);
+        }
+
+        @Override
+        public Effect.Emitter sizeCurve(float[] times, float[] sizes, float aspect) {
+            float[] t = curveTimes(times, 1, sizes);
+            float[] parameters = new float[20];
+            System.arraycopy(t, 0, parameters, 0, 8);
+            for (int i = 0; i < sizes.length; i++) {
+                parameters[8 + i] = Math.max(0.0f, sizes[i]);
+            }
+            parameters[16] = times.length;
+            parameters[17] = aspect > 0.0f ? aspect : 1.0f;
+            return add(OP_SIZE_CURVE, parameters);
+        }
+
+        @Override
+        public Effect.Emitter subUvPlay(float framesPerSecond, boolean loop) {
+            // P0.z: the frame count, filled in by the renderer from the grid.
+            return add(OP_SUBUV_PLAY, clamp(framesPerSecond, 0, 240), loop ? SUBUV_LOOP : SUBUV_ONCE, 0, 0);
+        }
+
+        @Override
+        public Effect.Emitter subUvOverLife() {
+            return add(OP_SUBUV_PLAY, 0, SUBUV_OVER_LIFE, 0, 0);
+        }
+
+        @Override
+        public Effect.Emitter collide(float bounce, float friction, boolean killOnHit) {
+            return add(OP_COLLIDE, clamp(bounce, 0, 1), clamp(friction, 0, 1), killOnHit ? 1 : 0, 0);
+        }
+
+        @Override
+        public Effect.Emitter sprite(int texture) {
+            if (texture != this.texture || render != RENDER_SPRITE) {
+                this.texture = texture;
+                render = RENDER_SPRITE;
+                changed();
+            }
+            return this;
+        }
+
+        @Override
+        public Effect.Emitter ribbon(int texture) {
+            if (texture != this.texture || render != RENDER_RIBBON) {
+                this.texture = texture;
+                render = RENDER_RIBBON;
+                changed();
+            }
+            return this;
+        }
+
+        @Override
+        public Effect.Emitter subUv(int columns, int rows) {
+            int c = Math.max(1, Math.min(columns, 16)), r = Math.max(1, Math.min(rows, 16));
+            if (c != subUvColumns || r != subUvRows) {
+                subUvColumns = c;
+                subUvRows = r;
+                changed();
+            }
+            return this;
+        }
+
+        @Override
+        public Effect.Emitter worldSpace(boolean worldSpace) {
+            if (worldSpace != this.worldSpace) {
+                this.worldSpace = worldSpace;
+                changed();
+            }
+            return this;
+        }
+
+        @Override
+        public Effect.Emitter blend(Effect.Blend blend) {
+            Effect.Blend next = blend == null ? Effect.Blend.TRANSLUCENT : blend;
+            if (next != this.blend) {
+                this.blend = next;
+                changed();
+            }
+            return this;
+        }
+
+        @Override
+        public synchronized Effect.Emitter clear() {
+            full = false;
+            if (length > 0 || modules > 0) {
+                length = 0;
+                modules = 0;
+                changed();
+            }
+            return this;
+        }
+    }
+}
