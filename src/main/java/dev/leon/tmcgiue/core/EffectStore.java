@@ -41,6 +41,8 @@ public final class EffectStore {
     public static final int MAX_FLOAT4S = 128;
     /** Record flags. */
     public static final int FLAG_ACTIVE = 1, FLAG_DEFINITION = 2;
+    /** The emitter's texture in the definition: the renderer's smoke flipbook (Effect.SMOKE); -1 is the soft dot, others the renderer's entity textures. */
+    public static final int TEXTURE_SMOKE = -2;
 
     private final Map<String, EffectImpl> effects = new ConcurrentHashMap<>();
     private final AtomicInteger nextId = new AtomicInteger(1);
@@ -146,6 +148,8 @@ public final class EffectStore {
         volatile Attachment attachment = Attachment.NONE;
         volatile boolean active = true;
         volatile LightSetting light;
+        /** The culling box, blocks each way (Effect.reach). */
+        volatile float reach = Effect.REACH;
         /** Kept when the light is removed, for a light set again. */
         float flash;
         float flicker;
@@ -220,8 +224,10 @@ public final class EffectStore {
 
         /**
          * The definition (its emitters and light) when it has to be sent: it changed, force, or a texture may have arrived; else null. uint8 emitter count, per
-         * emitter int32 id, uint8 blend, uint8 render type, uint8 flags, int32 texture, uint8 flipbook columns, uint8 rows, float32 rate, int32 burst, uint16 float4
-         * count, the float4s; then uint8 1 when there is a light: float32 r, g, b, brightness, radius, flash seconds, flicker, uint8 shadows; else uint8 0.
+         * emitter int32 id, uint8 blend, uint8 render type, uint8 flags, int32 texture, uint8 flipbook columns, uint8 rows, float32 rate, int32 burst, float32
+         * soft edge (blocks), uint16 float4
+         * count, the float4s; then uint8 1 when there is a light: float32 r, g, b, brightness, radius, flash seconds, flicker, uint8 shadows; else uint8 0;
+         * then float32 the reach (blocks each way of the culling box).
          */
         byte[] definition(ToIntFunction<String> texture, boolean force, long frame) {
             int current = version.get();
@@ -238,17 +244,19 @@ public final class EffectStore {
             for (EmitterImpl emitter : list) {
                 float[] floats = emitter.snapshot();
                 ops.add(floats);
-                size += 4 + 1 + 1 + 1 + 4 + 1 + 1 + 4 + 4 + 2 + floats.length * 4;
+                size += 4 + 1 + 1 + 1 + 4 + 1 + 1 + 4 + 4 + 4 + 2 + floats.length * 4;
             }
             LightSetting light = this.light;
-            size += 1 + (light == null ? 0 : 7 * 4 + 1);
+            size += 1 + (light == null ? 0 : 7 * 4 + 1) + 4;
             ByteBuffer buffer = ByteBuffer.allocate(size).order(java.nio.ByteOrder.LITTLE_ENDIAN);
             buffer.put((byte) list.size());
             boolean pending = false;
             for (int i = 0; i < list.size(); i++) {
                 EmitterImpl emitter = list.get(i);
                 int textureId = -1;
-                if (emitter.texture >= 0) {
+                if (emitter.texture == Effect.SMOKE) {
+                    textureId = TEXTURE_SMOKE;
+                } else if (emitter.texture >= 0) {
                     String name = ModelStore.INSTANCE.textureName(emitter.texture);
                     textureId = name == null ? -1 : texture.applyAsInt(name);
                     pending |= textureId < 0 && name != null;
@@ -256,7 +264,7 @@ public final class EffectStore {
                 float[] floats = ops.get(i);
                 buffer.putInt(emitter.id).put((byte) emitter.blend.ordinal()).put((byte) emitter.render)
                     .put((byte) (emitter.worldSpace ? EMITTER_WORLD_SPACE : 0)).putInt(textureId).put((byte) emitter.subUvColumns).put((byte) emitter.subUvRows)
-                    .putFloat(emitter.rate).putInt(emitter.burst).putShort((short) (floats.length / 4));
+                    .putFloat(emitter.rate).putInt(emitter.burst).putFloat(emitter.softEdge).putShort((short) (floats.length / 4));
                 for (float value : floats) {
                     buffer.putFloat(value);
                 }
@@ -267,6 +275,7 @@ public final class EffectStore {
                 buffer.put((byte) 1).putFloat(light.r).putFloat(light.g).putFloat(light.b).putFloat(light.brightness).putFloat(light.radius).putFloat(light.flash)
                     .putFloat(light.flicker).put((byte) (light.shadows ? 1 : 0));
             }
+            buffer.putFloat(reach);
             texturesPending = pending;
             texturesTried = frame;
             sentVersion = current;
@@ -342,6 +351,16 @@ public final class EffectStore {
         }
 
         @Override
+        public synchronized Effect reach(float blocks) {
+            float next = clamp(Float.isNaN(blocks) ? Effect.REACH : blocks, 1, Effect.MAX_REACH);
+            if (next != reach) {
+                reach = next;
+                version.incrementAndGet();
+            }
+            return this;
+        }
+
+        @Override
         public void remove() {
             effects.remove(translator + "\u0000" + key, this);
         }
@@ -400,6 +419,7 @@ public final class EffectStore {
         volatile boolean worldSpace;
         volatile int subUvColumns = 1;
         volatile int subUvRows = 1;
+        volatile float softEdge;
         private float[] ops = new float[64];
         private int length;
         private int modules;
@@ -621,7 +641,7 @@ public final class EffectStore {
                 render = RENDER_SPRITE;
                 changed();
             }
-            return this;
+            return texture == Effect.SMOKE ? subUv(8, 8) : this;
         }
 
         @Override
@@ -659,6 +679,16 @@ public final class EffectStore {
             Effect.Blend next = blend == null ? Effect.Blend.TRANSLUCENT : blend;
             if (next != this.blend) {
                 this.blend = next;
+                changed();
+            }
+            return this;
+        }
+
+        @Override
+        public Effect.Emitter softEdge(float blocks) {
+            float next = Float.isNaN(blocks) ? 0 : clamp(blocks, 0, 16);
+            if (next != softEdge) {
+                softEdge = next;
                 changed();
             }
             return this;

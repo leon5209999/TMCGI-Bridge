@@ -677,6 +677,14 @@ public final class TranslatorRegistry {
         }
 
         @Override
+        public dev.leon.tmcgiue.api.Cloth cloth(String key) {
+            if (key == null) {
+                throw new IllegalArgumentException("TMCGI: a cloth needs a key");
+            }
+            return ClothStore.INSTANCE.cloth(id, key);
+        }
+
+        @Override
         public dev.leon.tmcgiue.api.Rig rig(String key) {
             return RigStore.INSTANCE.rig(id, key);
         }

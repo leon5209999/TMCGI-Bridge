@@ -16,5 +16,14 @@ public enum Material {
      * all, each face keeps a fixed shade by its direction as Minecraft shades block faces, so it looks the same by day, by night and in caves; 1 is lit by the scene
      * like other translucent surfaces; between mixes both. It does not colour the light that passes through it.
      */
-    GUIDE
+    GUIDE,
+    /**
+     * Glass, as TMCGI draws glass blocks: thin and translucent, lit by the scene with a glassy reflection; the light that passes through takes the texture's colour
+     * (stained glass), and what is seen through it is shifted by refraction as through a slab of {@link Model#glassThickness} (the default: 2/16 of a block, a pane).
+     * Opacity: the texture's alpha times the colour's; texels with an alpha of 0.75 and more are solid (the frame of a pane), those under 0.4 nearly clear. One sided,
+     * casts a shadow where the texture is solid enough (as glass blocks do; {@link Model#castShadow}). No PBR maps.
+     *
+     * @since API v3 (declare "v3+": on a TMCGI with API v1 or v2 this constant does not exist)
+     */
+    GLASS
 }

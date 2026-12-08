@@ -29,6 +29,7 @@ public final class EffectTest {
         check(frame.getInt() == 7, "texture resolved");
         check(frame.get() == 1 && frame.get() == 1, "one picture");
         check(frame.getFloat() == 30 && frame.getInt() == 5, "rate and burst");
+        check(frame.getFloat() == 0, "no soft edge");
         int float4s = frame.getShort();
         // sphere 1 + 1, cone 1 + 2, acceleration 1 + 1, colour over life 1 + 2
         check(float4s == 10, "float4 count " + float4s);
@@ -41,6 +42,7 @@ public final class EffectTest {
         check(ops[20] == EffectStore.OP_ACCELERATION && ops[21] == 1 && ops[25] == -20, "acceleration, update stage");
         check(ops[28] == EffectStore.OP_COLOR_OVER_LIFE && ops[32] == 4, "colour over life last");
         check(frame.get() == 0, "no light");
+        check(frame.getFloat() == Effect.REACH, "default reach");
         check(!frame.hasRemaining(), "nothing left");
 
         ByteBuffer same = read(store.frame(0, 0, 0, id -> null, name -> 7, name -> true, 1));
@@ -61,12 +63,26 @@ public final class EffectTest {
         reconnected.getInt();
         check((reconnected.get() & EffectStore.FLAG_DEFINITION) != 0, "new connection: definition again");
 
+        // Reach: a change sends the definition again, ending with the clamped reach; the same value again does not.
+        effect.reach(9999);
+        ByteBuffer far = read(store.frame(0, 0, 0, id -> null, name -> 7, name -> true, 2));
+        far.getShort();
+        far.getInt();
+        check((far.get() & EffectStore.FLAG_DEFINITION) != 0, "reach changed: definition again");
+        check(far.getFloat(far.limit() - 4) == Effect.MAX_REACH, "reach clamped to " + Effect.MAX_REACH);
+        effect.reach(Effect.MAX_REACH);
+        ByteBuffer sameReach = read(store.frame(0, 0, 0, id -> null, name -> 7, name -> true, 2));
+        sameReach.getShort();
+        sameReach.getInt();
+        check(sameReach.get() == EffectStore.FLAG_ACTIVE, "same reach: no definition");
+
         // Second version: flipbook, curves, collision, ribbon, world space, light.
-        Effect trail = store.effect("fixture", "trail").at(0, 70, 0).light(1, 0.5f, 0.25f, 2, 8).lightFlash(0.2f);
+        Effect trail = store.effect("fixture", "trail").at(0, 70, 0).light(1, 0.5f, 0.25f, 2, 8).lightFlash(0.2f).reach(150);
         trail.emitter("flame").sprite(texture).subUv(4, 2).worldSpace(true).subUvFrame(0, 3).subUvOverLife()
             .colorCurve(new float[] {0, 0.5f, 1}, new float[] {1, 1, 1, 1, 1, 0.5f, 0, 1, 0, 0, 0, 0}).sizeCurve(new float[] {0, 1}, new float[] {0.2f, 1}, 1)
             .collide(0.5f, 0.2f, false);
         trail.emitter("streak").ribbon(-1).rate(60);
+        trail.emitter("smoke").sprite(Effect.SMOKE).softEdge(1.5f).rate(20);
         ByteBuffer second = read(store.frame(0, 0, 0, id -> null, name -> 7, name -> true, 2));
         check(second.getShort() == 2, "two effects");
         boolean seen = false;
@@ -88,10 +104,11 @@ public final class EffectTest {
                 second.get();
                 int render = second.get();
                 int emitterFlags = second.get();
-                second.getInt();
+                int emitterTexture = second.getInt();
                 int columns = second.get(), rows = second.get();
                 second.getFloat();
                 second.getInt();
+                float soft = second.getFloat();
                 int n = second.getShort();
                 float[] o = new float[n * 4];
                 for (int k = 0; k < o.length; k++) {
@@ -109,10 +126,14 @@ public final class EffectTest {
                 if (y == 70 && i == 1) {
                     check(render == EffectStore.RENDER_RIBBON && n == 0, "ribbon");
                 }
+                if (y == 70 && i == 2) {
+                    check(emitterTexture == EffectStore.TEXTURE_SMOKE && columns == 8 && rows == 8 && soft == 1.5f, "smoke: the renderer's flipbook, 8 x 8, soft edge");
+                }
             }
             seen = true;
             check(second.get() == 1 && second.getFloat() == 1 && second.getFloat() == 0.5f && second.getFloat() == 0.25f, "light colour");
             check(second.getFloat() == 2 && second.getFloat() == 8 && second.getFloat() == 0.2f && second.getFloat() == 0 && second.get() == 0, "light");
+            check(second.getFloat() == 150, "trail reach");
         }
         check(seen && !second.hasRemaining(), "both read");
         try {

@@ -31,6 +31,8 @@ Prefer tags (`#c:...`, `#modid:...`) when the mod tags its blocks: one call cove
    - Particle effects (v2) → `effect(key)` placed or attached, its emitters set up once; per frame nothing (the renderer simulates them). `trigger()` restarts bursts, `active(false)` stops spawning.
    - Screens and displays whose content changes (v2) → `dynamicTexture(key, w, h)` on a model quad; write only the pixels that changed, when they change. The mod's own input handling stays as it is.
    - Overlays that need the world's depth or a mask of things on screen (v2) → `screenBuffer(key, kind)`; `mark` what the mask should show; draw its texture in the mod's HUD (TMCGI shows the HUD over its picture).
+   - Cloth (v3) → `cloth(key)` per object with a `ClothMesh` (pin the attached edge), a texture, a `Fabric` and colliders, set up once; per frame only `attachToEntity` / `attachToModel` / `at`, `rotation`, `visible`, and physics other than density when the conditions change (in water). Remove it when the object goes. Hide the captured original with a part hook while the cloth stands in.
+   - Glass (v3) → `Material.GLASS` (+ `glassThickness`) on models and rig layers; `part.glass(thickness)` in a part hook for captured parts.
 3. **Skip the mod's own drawing** only per hard rule 5 (`active()`, `rendererShowing()`, claimant is you or nobody). Skipping is an optimisation and prevents double drawing in captured channels; when the renderer is not connected Minecraft needs the mod's own drawing.
 
 ## 4.2 Patterns every translator needs

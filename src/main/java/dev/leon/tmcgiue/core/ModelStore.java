@@ -50,6 +50,16 @@ public final class ModelStore {
     public static final int SHAPE_COLORS = 1, SHAPE_LINES = 2;
     /** Record flags of a line part: the line master, seen through everything; the width in quarter pixels is in bits 16 to 23. */
     public static final int FLAG_LINE = 0x2000, FLAG_THROUGH = 0x4000;
+    /** Record flag: the glass master (API v3 Material.GLASS), the thickness in sixteenths of a block in bits 16 to 23 (see glassBits). */
+    public static final int FLAG_GLASS = 0x8000;
+    /** A pane's thickness, the default of Material.GLASS. */
+    public static final float GLASS_THICKNESS = 2.0f / 16.0f;
+
+    /** The thickness (blocks) of the glass's slab in the record flags' bits 16 to 23 (sixteenths, 0 to 255). */
+    public static int glassBits(float blocks) {
+        float clamped = Float.isFinite(blocks) ? Math.max(0.0f, Math.min(blocks, 255.0f / 16.0f)) : GLASS_THICKNESS;
+        return Math.round(clamped * 16.0f) << 16;
+    }
     /** Per translator, refreshed by every emit: shown models, parts (components in the renderer), quads and lines in them. */
     public record Stats(int models, int shown, int parts, long quads) {
     }
@@ -244,8 +254,11 @@ public final class ModelStore {
     /** One shown model's records at matrix (camera relative). shadowOnly: the camera's own entity in first person. */
     private static void write(Host host, ModelImpl model, float[] matrix, boolean shadowOnly, int[] count) {
         count[1]++;
-        // GUIDE: translucent (1), no shadow (0x200), the guide master (0x1000), the lighting share in bits 16 to 23.
-        int flags = model.material == Material.GUIDE ? 1 | 0x200 | 0x1000 | (Math.round(model.lighting * 255.0f) << 16) : model.housing.castsShadow ? 0 : 0x200;
+        // GUIDE: translucent (1), no shadow (0x200), the guide master (0x1000), the lighting share in bits 16 to 23. GLASS: translucent, the glass master (0x8000), the
+        // thickness in sixteenths in bits 16 to 23.
+        int shadow = model.housing.castsShadow ? 0 : 0x200;
+        int flags = model.material == Material.GUIDE ? 1 | 0x200 | 0x1000 | (Math.round(model.lighting * 255.0f) << 16)
+            : model.material == Material.GLASS ? 1 | FLAG_GLASS | glassBits(model.glassThickness) | shadow : shadow;
         // Lines: translucent, no shadow, the line master (seen through everything or not), the width in quarter pixels in bits 16 to 23.
         int lineFlags = 1 | 0x200 | FLAG_LINE | (model.through ? FLAG_THROUGH : 0) | (Math.round(model.lineWidth * 4.0f) << 16);
         if (model.emissive) {
@@ -400,6 +413,7 @@ public final class ModelStore {
         volatile Material material = Material.OPAQUE;
         volatile int color = 0xFFFFFFFF;
         volatile float lighting;
+        volatile float glassThickness = GLASS_THICKNESS;
         volatile boolean emissive;
 
         volatile float lineWidth = 2.0f;
@@ -460,6 +474,12 @@ public final class ModelStore {
         @Override
         public Model lighting(float lighting) {
             this.lighting = Float.isNaN(lighting) ? 0.0f : Math.max(0.0f, Math.min(1.0f, lighting));
+            return this;
+        }
+
+        @Override
+        public Model glassThickness(float blocks) {
+            this.glassThickness = Float.isFinite(blocks) ? Math.max(0.0f, Math.min(blocks, 255.0f / 16.0f)) : GLASS_THICKNESS;
             return this;
         }
 

@@ -46,6 +46,14 @@ public interface CapturedPart {
     /** Draws it with {@link Material#GUIDE} (translucent by the colour's alpha) and this lighting share (see {@link Model#lighting}). */
     void guide(float lighting);
 
+    /**
+     * Draws it with {@link Material#GLASS}, refracting as a slab this thick (blocks, see {@link Model#glassThickness}): a mod's window or bottle that should be
+     * glass. Its texture's alpha is the opacity, as for glass blocks.
+     *
+     * @since API v3
+     */
+    void glass(float thickness);
+
     void castShadow(boolean castShadow);
 
     /** Leaves this part out. */

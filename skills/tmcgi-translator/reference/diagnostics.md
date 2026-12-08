@@ -29,10 +29,10 @@ The lists other than `direct_draws` accumulate since game start (up to 2000 entr
 One status line per translator, for example:
 
 ```
-translator=example_tmcgi:example mod=example_tmcgi state=active api=v2+ priority=0 errors=0 frame_ms=0.012 peak_ms=0.090 hook_calls=1520 models=12 shown=9 parts=14 quads=3400 lights=3 views=0 rigs=1 rig_instances=4 rig_shown=4 rig_parts=36 targets=example
+translator=example_tmcgi:example mod=example_tmcgi state=active api=v3+ priority=0 errors=0 frame_ms=0.012 peak_ms=0.090 hook_calls=1520 models=12 shown=9 parts=14 quads=3400 lights=3 views=0 rigs=1 rig_instances=4 rig_shown=4 rig_parts=36 targets=example
 ```
 
-- `state`: `active`, `off` (switched off in settings), `paused` (after errors), `inactive(api v2+ not in v1)` (TMCGI too old for the translator's range), `outdated(api v1-v1 not in v2-v3)` (the translator's range is older than what TMCGI provides).
+- `state`: `active`, `off` (switched off in settings), `paused` (after errors), `inactive(api v3+ not in v1-v2)` (TMCGI too old for the translator's range), `outdated(api v1-v1 not in v2-v3)` (the translator's range is older than what TMCGI provides).
 - `api`: the translator's declared range.
 - `frame_ms` / `peak_ms`: time in your hooks and frame tasks per frame (average / peak).
 - Counts of the primitives: use them to confirm things exist and are shown, and that they go back down after cleanup. Screen buffers are counted in `views`. Effects and dynamic textures have no count here yet: log your own.

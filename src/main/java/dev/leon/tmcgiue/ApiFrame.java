@@ -2,6 +2,7 @@ package dev.leon.tmcgiue;
 
 import dev.leon.tmcgiue.core.BridgeConnection;
 import dev.leon.tmcgiue.core.BridgeProtocol;
+import dev.leon.tmcgiue.core.ClothStore;
 import dev.leon.tmcgiue.core.EffectStore;
 import dev.leon.tmcgiue.core.LightStore;
 import dev.leon.tmcgiue.core.TranslatorRegistry;
@@ -11,11 +12,13 @@ import dev.leon.tmcgiue.core.WeatherBlend;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * Platform: the translators' per frame work around TMCGI's capture. Before it: their frame tasks. After it: their lights and particle effects (placed on what they follow), their
+ * Platform: the translators' per frame work around TMCGI's capture. Before it: their frame tasks. After it: their lights, particle effects and cloths (placed on what they follow), their
  * views, the views' pictures, and their time into their health. The weather providers are asked by the weather code (blendWeather), about ten times a second.
  */
 final class ApiFrame {
@@ -74,6 +77,19 @@ final class ApiFrame {
             }, name -> capture == null ? -1 : capture.apiTexture(name), TranslatorRegistry.INSTANCE::isActive, connection.epoch());
             if (effects != null) {
                 connection.send(effects);
+            }
+            byte[] cloths = ClothStore.INSTANCE.frame(eye.x, eye.y, eye.z, id -> {
+                Entity entity = level.getEntity(id);
+                if (entity == null || entity.isRemoved()) {
+                    return null;
+                }
+                Vec3 at = entity.getPosition(partialTick);
+                // A living entity's body turns after its head; the cloth goes with the body.
+                float yaw = entity instanceof LivingEntity living ? Mth.rotLerp(partialTick, living.yBodyRotO, living.yBodyRot) : entity.getYRot(partialTick);
+                return new double[]{at.x, at.y, at.z, yaw};
+            }, name -> capture == null ? -1 : capture.apiTexture(name), TranslatorRegistry.INSTANCE::isActive, connection.epoch());
+            if (cloths != null) {
+                connection.send(cloths);
             }
         }
         if (connection.epoch() != viewEpoch) {

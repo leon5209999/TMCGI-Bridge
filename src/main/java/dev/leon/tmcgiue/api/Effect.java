@@ -14,8 +14,9 @@ package dev.leon.tmcgiue.api;
  * channel, alpha the opacity; a channel above 1 glows (it adds that much light as emission).
  *
  * <p>The particles are simulated in the effect's own space and follow it when it moves, unless the emitter is {@link Emitter#worldSpace} (then they stay where they
- * were born: smoke behind a moving thing) or a {@link Emitter#ribbon}. They are culled with fixed bounds of {@link #REACH} blocks around the effect's place: an
- * effect whose particles go farther (long trails, big explosions) is better made of several effects.
+ * were born: smoke behind a moving thing) or a {@link Emitter#ribbon}. They are culled with fixed bounds around the effect's place, {@link #REACH} blocks each
+ * way by default: the whole effect is drawn while that box is in view, and not at all when it is out of view (also its particles outside the box). An effect
+ * whose particles go farther (a missile's smoke trail, a big explosion) sets a larger {@link #reach}.
  *
  * <p>An effect can also give light ({@link #light}): one light for the whole effect, not one per particle (the renderer's particles run on the GPU, where Unreal's
  * particle lights cannot be used).
@@ -31,8 +32,18 @@ package dev.leon.tmcgiue.api;
 public interface Effect {
     int MAX_PER_TRANSLATOR = 64;
     int MAX_EMITTERS = 8;
-    /** How far from the effect's place (blocks, each axis) its particles are drawn, see the class comment. */
+    /** The default {@link #reach}: how far from the effect's place (blocks, each axis) its culling box goes, see the class comment. */
     int REACH = 20;
+    /** The largest {@link #reach}. @since API v3 */
+    int MAX_REACH = 512;
+    /**
+     * A texture of the renderer for {@link Emitter#sprite}: realistic smoke, a flipbook of 8 x 8 puffs (sprite sets {@link Emitter#subUv} 8, 8 for it; pick
+     * the pictures with {@link Emitter#subUvFrame} or play them with {@link Emitter#subUvOverLife}). White, alpha the density: tint it with the colour. With
+     * {@link Blend#TRANSLUCENT} it is lit by the world; give it a {@link Emitter#softEdge}.
+     *
+     * @since API v3 (declare "v3+")
+     */
+    int SMOKE = -2;
 
     /** How an emitter's particles mix with what is behind them. */
     enum Blend {
@@ -81,6 +92,15 @@ public interface Effect {
 
     /** Starts the effect again from its beginning: the bursts fire again. For shots, hits and explosions: set it up once, then trigger it each time. */
     Effect trigger();
+
+    /**
+     * The size of the effect's culling box: this many blocks each way from its place, {@link #REACH} (20) by default, 1 to {@link #MAX_REACH}. Set it as far
+     * as the particles go: a world space smoke trail as long as it gets (its speed times the particles' lifetime), an explosion its radius. Larger than needed
+     * costs a little: the effect is drawn also when only the far edge of its box is in view. A change sends the definition again (set it once, not every frame).
+     *
+     * @since API v3 (declare "v3+": on a TMCGI with API v2 this method does not exist)
+     */
+    Effect reach(float blocks);
 
     /** Removes the effect and its particles. The key can be used again afterwards. */
     void remove();
@@ -213,8 +233,8 @@ public interface Effect {
         // Render
 
         /**
-         * Draws each particle as a camera facing sprite with this texture (an id from {@link Translator#texture}); -1 (the default) is a soft round dot. The
-         * texture is drawn whole, times the particle's colour.
+         * Draws each particle as a camera facing sprite with this texture (an id from {@link Translator#texture}, or the renderer's {@link Effect#SMOKE}); -1
+         * (the default) is a soft round dot. The texture is drawn whole, times the particle's colour.
          */
         Emitter sprite(int texture);
 
@@ -239,6 +259,14 @@ public interface Effect {
 
         /** How the particles mix with what is behind them. Default TRANSLUCENT. */
         Emitter blend(Blend blend);
+
+        /**
+         * Soft edges (soft particles): a particle fades out where it is closer than this many blocks in front of what is behind it, instead of cutting a hard
+         * line into the ground and walls. 0 (the default) off; smoke and dust look best with about the particles' size (0.5 to 2).
+         *
+         * @since API v3 (declare "v3+": on a TMCGI with API v2 this method does not exist)
+         */
+        Emitter softEdge(float blocks);
 
         /** Removes all init and update modules (the spawn and render settings stay). */
         Emitter clear();

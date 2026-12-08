@@ -683,6 +683,12 @@ public final class EntityCapture {
         }
 
         @Override
+        public void glass(float thickness) {
+            // The glass master: translucent, its shadow kept as it was (bits 8 and 9), the thickness in bits 16 to 23; glints and the guide master do not apply.
+            flags = (flags & 0x300) | 1 | dev.leon.tmcgiue.core.ModelStore.FLAG_GLASS | dev.leon.tmcgiue.core.ModelStore.glassBits(thickness);
+        }
+
+        @Override
         public void castShadow(boolean castShadow) {
             flags = castShadow ? flags & ~0x200 : flags | 0x200;
         }
@@ -2477,8 +2483,9 @@ public final class EntityCapture {
                     return texture.id();
                 }
             }
-            if (!resourceExists(id)) {
-                MissedReport.INSTANCE.failure("translator_texture " + name, "no sprite of the block atlas and no texture file of this name");
+            // A texture with no file behind it that Minecraft holds (a downloaded skin or cape) is read from the texture manager, as for the entities.
+            if (!resourceExists(id) && registeredTexture(id) == null) {
+                MissedReport.INSTANCE.failure("translator_texture " + name, "no sprite of the block atlas, no texture file and no loaded texture of this name");
                 return -1;
             }
             int texture = textureOf(id);

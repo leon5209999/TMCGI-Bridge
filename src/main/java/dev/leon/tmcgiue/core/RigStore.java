@@ -407,7 +407,9 @@ public final class RigStore {
 
         /** The record flags of a layer: the guide master or opaque (with or without a shadow), emissive. */
         synchronized int layerFlags(int layer, boolean shadow) {
-            int flags = materials[layer] == Material.GUIDE ? 1 | FLAG_NO_SHADOW | 0x1000 : shadow ? 0 : FLAG_NO_SHADOW;
+            int flags = materials[layer] == Material.GUIDE ? 1 | FLAG_NO_SHADOW | 0x1000
+                : materials[layer] == Material.GLASS ? 1 | ModelStore.FLAG_GLASS | ModelStore.glassBits(ModelStore.GLASS_THICKNESS) | (shadow ? 0 : FLAG_NO_SHADOW)
+                : shadow ? 0 : FLAG_NO_SHADOW;
             return emissive[layer] ? flags | FLAG_EMISSIVE : flags;
         }
 

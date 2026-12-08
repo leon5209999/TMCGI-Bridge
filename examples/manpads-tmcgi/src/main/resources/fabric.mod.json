@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "id": "manpads_tmcgi",
+  "version": "${version}",
+  "name": "MANPADS for TMCGI",
+  "description": "Realistic Niagara smoke trails and exhaust for MANPADS missiles in the TMCGI renderer. Requires TMCGI API v3+.",
+  "authors": ["Leon Li"],
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": { "tmcgi": ["dev.leon.tmcgi.manpads.ManpadsTmcgi"] },
+  "depends": { "fabricloader": ">=0.19.5", "minecraft": "~26.3", "java": ">=25" },
+  "suggests": { "tmcgi_ue_bridge": "*", "manpads": "*" }
+}

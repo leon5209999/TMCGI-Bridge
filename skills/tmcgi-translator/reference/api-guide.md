@@ -1,14 +1,14 @@
 # API guide
 
-Written for **TMCGI API v2** (skill version v2).
+Written for **TMCGI API v3** (skill version v3).
 
-Every primitive of `dev.leon.tmcgiue.api` (API v1 and v2; the v2 ones are marked): when to use it, what it costs, its limits, a minimal snippet. Exact signatures and full contracts are in the Javadoc of each file (linked). All objects are made from the `Translator` you get at registration.
+Every primitive of `dev.leon.tmcgiue.api` (API v1 to v3; the v2 and v3 ones are marked): when to use it, what it costs, its limits, a minimal snippet. Exact signatures and full contracts are in the Javadoc of each file (linked). All objects are made from the `Translator` you get at registration.
 
 Source: https://github.com/leon5209999/TMCGI-Bridge/tree/main/src/main/java/dev/leon/tmcgiue/api
 
 General rules:
 - All methods may be called from any thread unless noted; changes show from the next frame. Exception: `Translator.texture(String)` on the client's render thread.
-- Objects made by key (`model`, `light`, `rig`, `rigInstance`, `view`, and in v2 `effect`, `dynamicTexture`, `screenBuffer`) are this translator's own: the same key returns the same object; `remove()` frees the key.
+- Objects made by key (`model`, `light`, `rig`, `rigInstance`, `view`, in v2 `effect`, `dynamicTexture`, `screenBuffer`, in v3 `cloth`) are this translator's own: the same key returns the same object; `remove()` frees the key.
 - Objects show in every frame until hidden or removed; nothing has to be re-sent per frame.
 - While the translator is switched off, inactive or paused, its claims do not count and its content is not shown; TMCGI captures that content again.
 
@@ -18,11 +18,11 @@ General rules:
 [TmcgiTranslator.java](https://github.com/leon5209999/TMCGI-Bridge/blob/main/src/main/java/dev/leon/tmcgiue/api/TmcgiTranslator.java) · [TmcgiRegistrar.java](https://github.com/leon5209999/TMCGI-Bridge/blob/main/src/main/java/dev/leon/tmcgiue/api/TmcgiRegistrar.java) · [Translator.java](https://github.com/leon5209999/TMCGI-Bridge/blob/main/src/main/java/dev/leon/tmcgiue/api/Translator.java) · [TmcgiApi.java](https://github.com/leon5209999/TMCGI-Bridge/blob/main/src/main/java/dev/leon/tmcgiue/api/TmcgiApi.java)
 
 ```java
-Translator t = registrar.translator("example_tmcgi:example", "v2+").targets("example").priority(0);
+Translator t = registrar.translator("example_tmcgi:example", "v3+").targets("example").priority(0);
 ```
 [ApiRange.java](https://github.com/leon5209999/TMCGI-Bridge/blob/main/src/main/java/dev/leon/tmcgiue/api/ApiRange.java)
 - Entry point `"tmcgi"` in `fabric.mod.json`, type `TmcgiTranslator`; called once on the client thread after all mods started.
-- API range (`ApiRange`): `"vN+"` (vN and later) or `"vN-vM"`. **New translators declare `"v2+"`**; the v2 primitives below exist only from v2 (calling one on a v1 TMCGI throws `LinkageError`). When it does not overlap the running TMCGI's `supportedApi()` the translator is registered but inactive (logged; state `inactive` or `outdated`). `translator(id, int)` is the same as `"vN+"`.
+- API range (`ApiRange`): `"vN+"` (vN and later) or `"vN-vM"`. **New translators declare `"v3+"`**; the v2 and v3 primitives below exist only from their version (calling one on an older TMCGI throws `LinkageError`). When it does not overlap the running TMCGI's `supportedApi()` the translator is registered but inactive (logged; state `inactive` or `outdated`). `translator(id, int)` is the same as `"vN+"`.
 - `targets(...)`: informational (settings page, inspect).
 - `active()`, `rendererShowing()`, `owns()`, `claimant()`: state queries for deciding whether to skip the target mod's drawing.
 - `onFrame(Runnable)`: per-frame work on the render thread; its time is the translator's `frame_ms`. Above about 2 ms on average TMCGI logs `event=slow`.
@@ -51,7 +51,7 @@ t.hookParts(Channel.ENTITIES, part -> {
 t.hookParticles(p -> p.emissive(true), "example:spark");
 ```
 - **When**: Adjust rows — captured fine, shown wrong. The cheapest fix.
-- **Can**: read type, entity id, block position, kind (`model`, `mesh`, `flame`, `label`), render type, texture, drawing class, colour; set `color`, `emissive`, `guide(lighting)`, `castShadow`, `hide`. Particles: `size`, `color`, `emissive`, `hide`.
+- **Can**: read type, entity id, block position, kind (`model`, `mesh`, `flame`, `label`), render type, texture, drawing class, colour; set `color`, `emissive`, `guide(lighting)`, `glass(thickness)` (v3), `castShadow`, `hide`. Particles: `size`, `color`, `emissive`, `hide`.
 - **Cost**: render thread, many calls per frame. No allocation, no lookups that scan. The objects are reused: do not keep them.
 
 ## Visibility — `entityVisibility`, `blockEntityVisibility`
@@ -85,7 +85,7 @@ int metal = t.texture("golem_metal", Surface.of("example:textures/entity/golem.p
         .roughness(0.25f).metallic(1)
         .emission("example:textures/entity/golem_glow.png"));     // own PBR material (any thread)
 ```
-- **Sprite / file**: animated sprites play (their `.mcmeta`). A resource pack's labPBR `_n`/`_s` images next to a file are used with `OPAQUE`.
+- **Sprite / file**: animated sprites play (their `.mcmeta`). From v3 also a texture Minecraft loaded without a file (a downloaded cape or skin: its id, e.g. `skin.cape().texturePath().toString()`); null until the download is done. A resource pack's labPBR `_n`/`_s` images next to a file are used with `OPAQUE`.
 - **`Surface`**: your own PBR material, no naming convention: base colour (resource or PNG bytes) plus per-channel image or constant — `normal` (green down by default; `normalGreenUp(true)` for OpenGL/Blender maps), `roughness` (0 mirror … 1 matte, default 1), `metallic` (≥ 0.5 is metal; no partial metal), `specular` (F0 of non-metals, default 0.04), `emission` (0–1), `occlusion` (1 none). Grey images are read from their stored value. Channel images are sampled at the base image's size. Re-submitting under the same key replaces it everywhere (same id).
 - **Limits**: images are scaled down to at most 1024 px per side; a `Surface` whose base is an animated strip does not animate; a missing image → `event=surface_failed` and `/tmcgi missed` failure.
 
@@ -101,7 +101,7 @@ Model m = t.model("pylon/" + id).mesh(mesh).at(x, y, z).material(Material.OPAQUE
 ```
 - **Mesh**: quads (texture id or `NO_TEXTURE`, corners relative to the model's origin in blocks, optional ARGB per corner) and line segments (ARGB per end, constant screen width, no lighting). Build, hand over, do not change it afterwards.
 - **Model**: `mesh`, `at` (world blocks), `transform(float[16])` (column-major, about the origin; cheap per frame), `material`, `color` (ARGB multiplies), `lighting` (GUIDE: 0 unlit … 1 lit), `emissive`, `visible`, `castShadow`, `lineWidth` (px), `throughBlocks` (lines seen through walls), `maxDistance`, `attachToRig`, `remove`.
-- **Materials**: `OPAQUE` — lit, alpha-tested, two-sided, casts shadows, PBR maps. `GUIDE` — translucent by alpha, one-sided, no shadow, no PBR, `lighting` share; for ghosts, previews, overlays.
+- **Materials**: `OPAQUE` — lit, alpha-tested, two-sided, casts shadows, PBR maps. `GUIDE` — translucent by alpha, one-sided, no shadow, no PBR, `lighting` share; for ghosts, previews, overlays. `GLASS` (v3) — the blocks' glass material: thin translucent, what is seen through it takes the texture's colour, refraction as through a slab of `glassThickness` (default 2/16, a pane), texels of alpha 0.75+ solid; one-sided; its shadow is a cut-out (no coloured light behind it, unlike glass blocks); for windows, bottles, visors. The opacity is texture alpha × colour alpha: an opaque texture is see-through only with a colour alpha of about 0.4 (the body of vanilla stained glass). A part hook makes a captured part glass with `part.glass(thickness)` (with `part.color` for tint and alpha); a rig layer can use it too.
 - **Cost**: the renderer makes one component per texture of a model's mesh (split above 16384 quads). Changing the mesh re-sends all of it. Keep textures per model few, merge nearby things into one model (a 16³ section is a good unit), hide far ones. At most 65536 models per translator.
 
 ## Rigs — `rig`, `rigInstance`
@@ -178,8 +178,27 @@ torch.light(1, 0.65f, 0.35f, 1, 10).lightFlicker(0.7f);
 - **Structure** (Niagara's): an effect has up to 8 emitters; each spawns (`rate`, `burst` at each start or `trigger()`), sets every new particle's first values (init modules: `lifetime`, `sphere` / `box`, `velocityCone` / `velocityOutward`, `size`, `color`, `rotation`, `subUvFrame`), changes particles every frame (update modules: `acceleration`, `drag`, `colorOverLife` / `colorCurve`, `sizeOverLife` / `sizeCurve`, `spin`, `vortex`, `attractor`, `subUvPlay` / `subUvOverLife`, `collide`) and draws them (`sprite(texture)` or `ribbon(texture)`, `subUv(columns, rows)` for a flipbook, `blend` TRANSLUCENT lit or ADDITIVE unlit, `worldSpace`). Modules run in call order; the same module twice adds up. Up to 32 modules per emitter; `clear()` starts its list again.
 - **Units**: blocks, seconds, Minecraft's axes, positions relative to the effect. Colours linear 0–1; above 1 glows.
 - **Light**: one light per effect (`light`, `lightFlash`, `lightFlicker`, `lightShadows`), not per particle.
-- **Limits and cost**: at most 64 effects per translator are shown (nearest first), 8 emitters each. Particles are culled with fixed bounds of 20 blocks around the effect: make long trails or big explosions of several effects. `collide` uses the renderer's scene (distance fields, then the screen's depth). Changing an emitter re-sends its definition; set it up once, then only move the effect or `trigger` / `active` it.
+- **Realistic smoke (v3)**: `sprite(Effect.SMOKE)` is the renderer's smoke flipbook (8 x 8 puffs, set automatically); pick a random puff with `subUvFrame(0, 63)`, add `rotation(0, 360)`, a growing `sizeCurve` and a fading `colorCurve`, and `softEdge(about the size)` so puffs do not cut hard lines into the ground. Translucent smoke is lit by the world; additive with a hot colour (above 1) makes exhaust and fire. Example: `examples/manpads-tmcgi` (missile trails).
+- **Limits and cost**: at most 64 effects per translator are shown (nearest first), 8 emitters each. An effect is culled as a whole with a fixed box around its place, 20 blocks each way by default; `reach(blocks)` (v3, 1 to 512) sets it for long trails (speed times lifetime) and big explosions (their radius). `collide` uses the renderer's scene (distance fields, then the screen's depth). Changing an emitter re-sends its definition; set it up once, then only move the effect or `trigger` / `active` it.
 - **Rule 5**: when the renderer is not showing, effects are not drawn: Minecraft draws the mod's own particles then. Cancel the mod's particles only while `rendererShowing()`.
+
+## Cloth — `cloth`, `Cloth`, `ClothMesh` (API v3)
+[Cloth.java](https://github.com/leon5209999/TMCGI-Bridge/blob/main/src/main/java/dev/leon/tmcgiue/api/Cloth.java) · [ClothMesh.java](https://github.com/leon5209999/TMCGI-Bridge/blob/main/src/main/java/dev/leon/tmcgiue/api/ClothMesh.java)
+
+```java
+ClothMesh mesh = ClothMesh.grid(10/16f, 1, 10, 16, u0, v0, u1, v1).pinAbove(0);   // a sheet hanging from its top edge, front +z
+Cloth cape = t.cloth("cape/" + id).mesh(mesh).texture(t.texture(capeTexture)).fabric(Cloth.Fabric.CLOTH)
+    .capsule(0, -0.05f, -0.15f, 0, -0.7f, -0.15f, 0.14f)                          // the body, in the cloth's axes
+    .attachToEntity(id, 0, 1.5, -0.15).rotation(180, crouched ? -28 : 0, 0);        // per frame: cheap
+```
+- Simulated by the renderer (Chaos Cloth) and drawn only there: Minecraft's picture does not show it, nothing in the game collides with it. Hide what the mod draws itself with a part hook while the cloth stands in.
+- **Axes**: the cloth's own: x left, y up, z forward. Attached to an entity: its body's (body yaw for living entities), then `rotation`. Attached to a model: the model's. Free (`at`): the world's, then `rotation`.
+- **Mesh**: shared vertices (one connected sheet), triangles CCW from the front, a rest shape (hanging straight). Each vertex has a freedom (blocks it may move from its place; 0 pins it to the attachment). A cloth needs pinned vertices. `OPAQUE` draws both sides (the same texture), `GUIDE`/`GLASS` the front only.
+- **Physics**: `fabric(SILK|CLOTH|CANVAS|LEATHER)` or `density`, `stiffness(stretch, bend)`, `damping`, `drag`, `gravity`; `wind(x, y, z)` blocks a second plus `weatherWind(share)` of the renderer's weather wind.
+- **Colliders**: `sphere`, `capsule` in the cloth's axes, moving with it (at most 16).
+- **Cost**: a new mesh, new colliders or a new density rebuild the cloth (milliseconds, the simulation restarts from rest); look, other physics, placement and wind are cheap. CPU simulation per cloth: keep vertices to a few hundred, at most 32 cloths per translator are shown (the nearest). `reset()` after a teleport; jumps over 4 blocks reset by themselves.
+- **Stability**: stretch is limited from the pinned vertices outwards, so pin a whole edge. The renderer feels at most about 6 blocks a second of the attachment's motion (fast flight does not fling the cloth) and restarts a cloth that blew up from rest.
+- Example: `examples/cape-cloth-tmcgi` (players' capes); its section in examples.md lists the pitfalls met and their fixes.
 
 ## Dynamic textures — `dynamicTexture` (API v2)
 [DynamicTexture.java](https://github.com/leon5209999/TMCGI-Bridge/blob/main/src/main/java/dev/leon/tmcgiue/api/DynamicTexture.java)

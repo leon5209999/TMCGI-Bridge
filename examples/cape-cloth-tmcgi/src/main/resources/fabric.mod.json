@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "id": "cape_cloth_tmcgi",
+  "version": "${version}",
+  "name": "Cape Cloth for TMCGI",
+  "description": "Players' capes as simulated cloth in the TMCGI renderer (an example of the cloth API). Requires TMCGI API v3+.",
+  "authors": ["Leon Li"],
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": { "tmcgi": ["dev.leon.tmcgi.cape.CapeCloth"] },
+  "depends": { "fabricloader": ">=0.19.5", "minecraft": "~26.3", "java": ">=25" },
+  "suggests": { "tmcgi_ue_bridge": "*" }
+}

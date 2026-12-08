@@ -35,7 +35,8 @@ public interface Translator {
 
     /**
      * A texture for meshes: a sprite of the block atlas by its name ("minecraft:block/stone", what a quad's sprite is called), or else a texture file
-     * ("mymod:textures/entity/thing.png"). An animated sprite plays as in Minecraft (its .mcmeta; the uv cover the first frame). Call it on the client's main (render) thread; the id stays valid.
+     * ("mymod:textures/entity/thing.png"), or else a texture Minecraft has loaded without a file (a downloaded skin or cape, by the id Minecraft gives it; API v3).
+     * An animated sprite plays as in Minecraft (its .mcmeta; the uv cover the first frame). Call it on the client's main (render) thread; the id stays valid.
      */
     int texture(String name);
 
@@ -123,6 +124,13 @@ public interface Translator {
      * @since API v2 (declare "v2+": on a TMCGI with API v1 this method does not exist)
      */
     Effect effect(String key);
+
+    /**
+     * The cloth of this key, made when it does not exist yet (keys are this translator's own). See {@link Cloth}.
+     *
+     * @since API v3 (declare "v3+": on a TMCGI with API v1 or v2 this method does not exist)
+     */
+    Cloth cloth(String key);
 
     /** The extra view of this key, made when it does not exist yet (keys are this translator's own). See {@link View} for its cost. */
     View view(String key);

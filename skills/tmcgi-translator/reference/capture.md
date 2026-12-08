@@ -2,7 +2,7 @@
 
 Read this before you estimate anything. TMCGI Bridge captures a lot on its own, and it does so by running Minecraft's (and therefore every mod's) normal rendering code with a recording collector: a mod's content is usually captured even though nobody wrote anything for that mod. A translator is needed only where a mod's drawing leaves those paths. Assessments that skip this check overestimate the work (they plan to rebuild things the Bridge already shows, such as a gun mod's first-person weapon) and miss the real gaps.
 
-This page lists the capture paths of the Bridge for API v2. **It is a map, not the authority: confirm in the Bridge's source** (links below), which is what the running Bridge does. If the source and this page disagree, the source wins.
+This page lists the capture paths of the Bridge for API v3. **It is a map, not the authority: confirm in the Bridge's source** (links below), which is what the running Bridge does. If the source and this page disagree, the source wins.
 
 Source: https://github.com/leon5209999/TMCGI-Bridge/tree/main/src/main/java/dev/leon/tmcgiue
 

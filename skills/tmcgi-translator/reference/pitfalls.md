@@ -41,16 +41,18 @@ Mistakes real translators made, roughly by how much damage they did. Check your 
 23. **Expecting sound.** The renderer is silent. Anything that should be heard (thunder for `lightning`) is played in Minecraft by the translator.
 24. **Expecting Minecraft's lighting.** The renderer lights everything physically: a translucent overlay that was nearly full-bright in Minecraft can be dark in a cave. For overlays use `GUIDE` with `lighting(0)`.
 25. **No fallback reason.** Every case left to TMCGI's capture needs one log line with the reason; otherwise "nothing happened" cannot be told apart from "not handled on purpose".
-26. **Status without your primitives.** If the translator uses something, make sure its counts appear in `/tmcgi translators`; otherwise "all zeros" means nothing. Models, lights, views (screen buffers included) and rigs are counted there; effects and dynamic textures are not yet: log your own counts for them.
+26. **Status without your primitives.** If the translator uses something, make sure its counts appear in `/tmcgi translators`; otherwise "all zeros" means nothing. Models, lights, views (screen buffers included) and rigs are counted there; effects, dynamic textures and cloths are not yet: log your own counts for them.
 
-## API v2
+## API v2 and v3
 
-27a. **v2 calls behind a v1 range.** A translator declared `"v1+"` that calls `effect`, `dynamicTexture` or `screenBuffer` throws `LinkageError` on a v1 TMCGI. Declare `"v2+"` (the default for new translators).
-27b. **Effects that outgrow their bounds.** An effect's particles are culled with fixed bounds of 20 blocks around its place: a long trail or a big explosion in one effect pops out of view. Split it into several effects.
+27a. **Newer calls behind an older range.** A translator declared `"v1+"` that calls `effect`, `dynamicTexture` or `screenBuffer`, or declared `"v2+"` that uses `Material.GLASS`, `CapturedPart.glass`, `cloth`, `Effect.reach`, `Effect.SMOKE` or `Emitter.softEdge`, throws `LinkageError` on an older TMCGI. Declare `"v3+"` (the default for new translators).
+27b. **Effects that outgrow their bounds.** An effect is culled as a whole with a fixed box around its place, 20 blocks each way by default: when the box leaves the view, all its particles go, also those outside the box. A world space trail behind something fast (a missile's smoke) or a big explosion pops out of view. Set `effect.reach(blocks)` (API v3, 1 to 512) to as far as the particles go: speed times lifetime for a trail, the radius for an explosion. Not larger than needed: the effect is then drawn whenever any part of its box is in view.
 27c. **Rebuilding an emitter every frame.** Each change to an emitter's modules re-sends its definition. Set emitters up once; per frame only move the effect, or `trigger()` / `active()` it.
 27d. **Cancelling particles without checking.** Effects are drawn only while the renderer shows; cancel the mod's own particles only per hard rule 5, or they vanish when the renderer is closed.
 27e. **Repainting a whole dynamic texture.** Writes are merged into one rectangle per frame; a full repaint of a large texture every frame uses the whole 4 MB budget and delays the others. Write only what changed.
-27f. **Screen buffers in another aspect.** A buffer covers the whole picture: give it the window's aspect, or its pixels are stretched. Expect it a frame or two late, and remember translucent things are not in a mask.
+27f. **Glass that stays solid.** `GLASS` takes its opacity from texture alpha × colour alpha, and texels of 0.75 and up are drawn solid. An opaque entity texture made glass stays opaque: give the part or model a colour alpha of about 0.4 (`part.color(0x66RRGGBB)`).
+27g. **Cloth that stretches, sinks into the body or is rebuilt every frame.** Pin a whole edge (stretch is limited from the pinned vertices), put colliders in the cloth's axes (after `rotation`), and change only look, physics other than density, placement and wind per frame: a new mesh, colliders or density rebuild it and restart it from rest. Follow the body's pose yourself when it is not upright (swimming, crawling). Details: the cape example's pitfalls in [examples.md](examples.md).
+27h. **Screen buffers in another aspect.** A buffer covers the whole picture: give it the window's aspect, or its pixels are stretched. Expect it a frame or two late, and remember translucent things are not in a mask.
 
 ## Performance
 

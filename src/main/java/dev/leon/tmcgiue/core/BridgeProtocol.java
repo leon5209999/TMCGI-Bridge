@@ -239,15 +239,26 @@ public final class BridgeProtocol {
      * 2 its definition follows), uint16 trigger count (when it changes the effect starts again), float64 x, y, z (Minecraft's coordinates). The definition replaces
      * the effect's emitters: uint8 count, per emitter int32 id (stable while the emitter lives: an emitter with the same id is changed in place, its particles stay),
      * uint8 blend (0 translucent, 1 additive), uint8 render type (0 sprites, 1 a ribbon), uint8 flags (1 simulated in world space), int32 texture (the renderer's
-     * entity texture id, as TEXTURE sent it; -1 a soft dot), uint8 flipbook columns, uint8 rows (1, 1 one picture), float32 spawn rate (a second), int32 burst (at
-     * each start), uint16 float4 count, then the float4s: the interpreter's modules (header opcode, stage, parameter count, 0, then the parameters) in Minecraft's
+     * entity texture id, as TEXTURE sent it; -1 a soft dot; -2 the renderer's smoke flipbook, Effect.SMOKE), uint8 flipbook columns, uint8 rows (1, 1 one
+     * picture), float32 spawn rate (a second), int32 burst (at each start), float32 soft edge (blocks, 0 off; API v3), uint16 float4 count, then the float4s: the interpreter's modules (header opcode, stage, parameter count, 0, then the parameters) in Minecraft's
      * units (blocks, seconds) and axes; the renderer converts them (see TMCGIEffectOps.hlsl). After the emitters the effect's light: uint8 0 none, or 1 and float32
      * r, g, b (0 to 1), brightness (1 a light level 15 block), radius (blocks), flash (seconds to fade out after each start, 0 steady), flicker (0 to 1), uint8
-     * shadows. Sent every frame while there are any, once empty after.
+     * shadows; then float32 the reach: the effect's culling box goes this many blocks each way from its place (1 to 512, Effect.reach). Sent every frame while
+     * there are any, once empty after.
      * An effect that is no longer listed is removed. The renderer forgets an effect's definition when it is removed; the mod sends it again whenever the effect was not
      * in the previous frame.
      */
     public static final int EFFECTS = 43;
+    /**
+     * CLOTH 45 (API v3): the translators' cloths (core.ClothStore), simulated by the renderer: uint16 count, per cloth int32 id, uint8 flags (1 shown, 2 casts a
+     * shadow, 4 its definition follows, 8 start the simulation again from rest), float64 x, y, z (Minecraft's coordinates of its origin), float32 x 9 its axes in
+     * Minecraft's world axes (row-major 3x3: the columns are the cloth's x, y and z axes, unit length), float32 wind x, y, z (blocks a second, world axes), float32
+     * the share of the renderer's weather wind. The definition (see ClothStore.ClothImpl.definition): texture, material (0 OPAQUE, 1 GUIDE, 2 GLASS), colour, glass
+     * thickness, physics, the mesh (vertices in blocks in the cloth's axes, x left, y up, z forward, with u, v and freedom; triangles counter-clockwise seen from the
+     * front) and the colliders. Sent every frame while there are any, once empty after. A cloth that is no longer listed is removed; the mod sends the definition
+     * again whenever the cloth was not in the previous frame.
+     */
+    public static final int CLOTH = 45;
 
     /**
      * The translators' dynamic textures (TMCGI API v2, core.DynamicTextureStore): DYNAMIC_TEXTURE 44, uint8 kind, int32 the renderer's entity texture id (an id

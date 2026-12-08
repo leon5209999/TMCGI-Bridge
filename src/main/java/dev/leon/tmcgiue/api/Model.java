@@ -24,6 +24,14 @@ public interface Model {
     /** With {@link Material#GUIDE}: how much the scene's light counts, 0 (not lit, fixed shade per face direction; the default) to 1 (lit by the scene). */
     Model lighting(float lighting);
 
+    /**
+     * With {@link Material#GLASS}: the thickness (blocks) of the slab the refraction shifts what is behind as through: 1 for a whole glass block, 2/16 (the default)
+     * for a pane, 0 for none. Clamped to 0 .. 15.9.
+     *
+     * @since API v3
+     */
+    Model glassThickness(float blocks);
+
     /** Shines by itself (no light around it is needed to see it). */
     Model emissive(boolean emissive);
 

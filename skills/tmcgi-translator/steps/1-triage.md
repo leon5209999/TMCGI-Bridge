@@ -47,6 +47,7 @@ Use the first row of this table that matches. "API" names the primitives; [api-g
 | Only in screens, HUD or tooltips | **No translation** (interface layer) | — |
 | A sound | **Not TMCGI's** — Minecraft plays it as always | — |
 | Captured, but looks wrong: should glow, should be translucent, should cast no shadow, should not show | **Adjust** | `hookParts`, `hookParticles` (`CapturedPart.emissive / guide / castShadow / color / hide`) |
+| A captured part should look like glass (a visor, a bottle, a lantern's pane, a glass mob) | **Adjust** (v3) | `hookParts` + `CapturedPart.glass(thickness)`, with `color` for the tint and an alpha of about 0.4 when the texture is opaque; for submitted models `Material.GLASS` |
 | One entity or block entity must be hidden or shown only in one of the two pictures | **Adjust** | `entityVisibility`, `blockEntityVisibility` |
 | A block is treated as something it is not (taken for glass, glows wrongly, must not refract) | **Look** | `blockLook` (`auto / plain / glass / hidden`, `glow`) |
 | A block's emitted light has the wrong colour | **Look** | `blockLightColor` |
@@ -59,6 +60,7 @@ Use the first row of this table that matches. "API" names the primitives; [api-g
 | A screen, camera, mirror or portal showing another view of the world | **Translate** | `view` + `ViewFilter` |
 | Particle effects the mod draws past the capture, or captured flat where a real effect is wanted (fire, smoke, sparks, magic, muzzle flashes, trails, rain of its own) | **Translate** (v2) | `effect` (`Effect`: emitters with spawn, init and update modules, sprite or ribbon, optional light); claim the particle type, or cancel its spawn only per rule 5 |
 | An in-world screen, monitor, display, map or terminal whose picture changes (the mod draws its content into a texture of its own) | **Translate** (v2) | `dynamicTexture` + `model` (a quad with its `id()`), `Model.emissive` for a glowing screen. What it shows and how it is used stay the mod's logic in Minecraft |
+| Something that should hang and swing as cloth: a cape, a flag, a banner, a curtain, a sail, a cloak (captured stiff, or swinging by a fixed angle) | **Translate** (v3) | `cloth` (`Cloth`, `ClothMesh.grid` + `pinAbove`, a `Fabric`, colliders) attached to the entity or model; hide the captured stiff one with a part hook |
 | A screen effect that needs the world's depth or where certain things are on screen (thermal or night vision, scanners, highlighting mobs through walls, depth fog of its own) | **Translate** (v2) | `screenBuffer` (`DEPTH`, `DEPTH_GRAY`, `MASK` + `mark`), drawn by the mod in its HUD; TMCGI shows the HUD over its picture |
 | A custom shader effect (distortion, a special glow, a post-process) | **Approximate or impossible**: try `Surface` (emission, roughness, metallic), `emissive`, `GUIDE`, an `Effect`, or a HUD overlay built from a `screenBuffer`; else record as impossible | `Surface`, `Model.emissive`, `Material.GUIDE`, `effect`, `screenBuffer` |
 | Needs something the API does not offer | **Impossible (for now)** — record what is missing | — |

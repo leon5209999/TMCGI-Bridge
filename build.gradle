@@ -105,3 +105,11 @@ def screenBufferTest = tasks.register('screenBufferTest', JavaExec) {
     mainClass = 'dev.leon.tmcgiue.core.ScreenBufferTest'
 }
 tasks.named('check') { dependsOn screenBufferTest }
+def clothTest = tasks.register('clothTest', JavaExec) {
+    group = 'verification'
+    description = 'Checks cloth (API v3): the grid mesh, the CLOTH frame, the axes of an attached cloth, and when definitions are sent.'
+    dependsOn housingCheckClasses
+    classpath = sourceSets.housingCheck.runtimeClasspath
+    mainClass = 'dev.leon.tmcgiue.core.ClothTest'
+}
+tasks.named('check') { dependsOn clothTest }
