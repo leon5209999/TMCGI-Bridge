@@ -27,8 +27,9 @@ Most mods need nothing: the Bridge captures what Minecraft draws, so blocks, flu
 
 A **translator** fills that gap. It is a small, separate Fabric mod that tells TMCGI how to show another mod's content, using only the Bridge's public API (`dev.leon.tmcgiue.api`). It never changes the other mod or TMCGI. A translator can:
 
-- adjust what the Bridge captures: hooks on captured parts, visibility, block and fluid looks (glow, plain or hidden water and glass, light colours);
-- take content over and submit it itself: models with meshes and materials (including PBR surfaces), skeletal rigs, lights, weather, extra camera views ("picture-in-picture" screens);
+- adjust what the Bridge captures: hooks on captured parts (glow, translucency, glass, shadows), visibility, block and fluid looks (glow, plain or hidden water and glass, light colours);
+- take content over and submit it itself: models with meshes and materials (including PBR surfaces and glass), skeletal rigs, lights, weather, extra camera views ("picture-in-picture" screens);
+- add what Minecraft cannot draw: GPU particle effects (smoke, fire, sparks, trails), in-world screens whose pixels the translator writes (dynamic textures), the renderer's depth or a mask of chosen things for overlays such as thermal vision (screen buffers), and cloth simulated by the renderer (capes, flags, curtains);
 - claim content (by entity type, mod, render type) so the Bridge stops capturing it, and fall back to the Bridge's capture whenever the translator is switched off or fails.
 
 It cannot change the renderer: no new shaders or materials, only the fixed materials and parameters the API offers.
@@ -80,7 +81,7 @@ Start with the API's Javadoc ([`src/main/java/dev/leon/tmcgiue/api`](src/main/ja
 
 ## Versions
 
-- **API**: v1, v2, … The public API stays backward compatible. A translator declares the API range it works with (`"v1+"` or `"v1-v3"`) and is active when that range overlaps the Bridge's.
+- **API**: v1, v2, v3, … The public API stays backward compatible. A translator declares the API range it works with (`"v3+"` or `"v1-v3"`) and is active when that range overlaps the Bridge's.
 - **Bridge and renderer**: x.x.x. A Bridge works with the renderer of the same version; they check each other when they connect.
 
 This version: Bridge 0.3.0 (`Beta0.3.0`), API v3, for Minecraft 26.3. API v3 adds glass for models, rig layers and captured parts (`Material.GLASS`, `CapturedPart.glass`), cloth simulated by the renderer (`Cloth`, `ClothMesh`: capes, flags, curtains), downloaded textures in `Translator.texture`, and for effects a culling reach, a realistic smoke flipbook and soft edges. API v2 added particle effects (`Effect`), dynamic textures (`DynamicTexture`) and screen buffers (`ScreenBuffer`). Translators written for v1 and v2 keep working.
@@ -139,8 +140,9 @@ TMCGI 渲染器本身不在本仓库中，见 [RENDERER-NOTICE.md](RENDERER-NOTI
 
 **翻译器**就是用来补上这个缺口的。它是一个独立的小型 Fabric 模组，只通过 Bridge 的公开 API（`dev.leon.tmcgiue.api`）告诉 TMCGI 怎样显示另一个模组的内容，从不修改那个模组或 TMCGI。翻译器可以：
 
-- 调整 Bridge 捕获的内容：对捕获到的部件挂钩子、控制可见性、修改方块和流体的外观（发光、把水和玻璃画成普通样式或隐藏、光源颜色）；
-- 接管内容并自己提交：带网格和材质的模型（包括 PBR 表面）、骨骼动画、光源、天气、附加摄像机视图（“画中画”屏幕）；
+- 调整 Bridge 捕获的内容：对捕获到的部件挂钩子（发光、半透明、玻璃、阴影）、控制可见性、修改方块和流体的外观（发光、把水和玻璃画成普通样式或隐藏、光源颜色）；
+- 接管内容并自己提交：带网格和材质的模型（包括 PBR 表面和玻璃）、骨骼动画、光源、天气、附加摄像机视图（“画中画”屏幕）；
+- 加上 Minecraft 画不出的东西：GPU 粒子特效（烟、火、火花、尾迹）、由翻译器写像素的游戏内屏幕（动态纹理）、给热成像等叠加层用的渲染器深度或指定物体遮罩（屏幕缓冲），以及由渲染器模拟的布料（披风、旗帜、窗帘）；
 - 认领内容（按实体类型、模组、渲染类型），让 Bridge 不再捕获；翻译器被关闭或出错时，自动退回 Bridge 自己的捕获。
 
 翻译器不能修改渲染器：不能添加新的着色器或材质，只能使用 API 提供的固定材质和参数。
@@ -192,7 +194,7 @@ TMCGI 渲染器本身不在本仓库中，见 [RENDERER-NOTICE.md](RENDERER-NOTI
 
 ### 版本
 
-- **API**：v1、v2……公开 API 保持向下兼容。翻译器声明自己支持的 API 范围（`"v1+"` 或 `"v1-v3"`），与 Bridge 提供的范围有交集时才会启用。
+- **API**：v1、v2、v3……公开 API 保持向下兼容。翻译器声明自己支持的 API 范围（`"v3+"` 或 `"v1-v3"`），与 Bridge 提供的范围有交集时才会启用。
 - **Bridge 和渲染器**：x.x.x 格式。Bridge 只与同版本的渲染器配合使用，两者连接时会互相检查。
 
 当前版本：Bridge 0.3.0（`Beta0.3.0`），API v3，适用于 Minecraft 26.3。API v3 新增模型、骨骼图层和捕获部件的玻璃材质（`Material.GLASS`、`CapturedPart.glass`），由渲染器模拟的布料（`Cloth`、`ClothMesh`：披风、旗帜、窗帘），`Translator.texture` 支持下载的贴图，以及特效的剔除范围、写实烟雾序列帧和软边。API v2 新增了粒子特效（`Effect`）、动态纹理（`DynamicTexture`）和屏幕缓冲（`ScreenBuffer`）。为 v1、v2 写的翻译器照常可用。
