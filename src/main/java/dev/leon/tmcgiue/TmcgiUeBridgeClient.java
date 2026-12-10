@@ -102,6 +102,7 @@ public final class TmcgiUeBridgeClient implements ClientModInitializer {
         ClientTickEvents.END_CLIENT_TICK.register(TmcgiUeBridgeClient::checkResourcePacks);
         ClientTickEvents.END_CLIENT_TICK.register(DhProbe::tick);
         ClientTickEvents.END_CLIENT_TICK.register(BackendNotice::tick);
+        ClientTickEvents.END_CLIENT_TICK.register(TranslatorNotice::tick);
         ClientTickEvents.END_CLIENT_TICK.register(RendererLauncher::tick);
         ClientTickEvents.END_CLIENT_TICK.register(PerfRecording::tick);
         ClientTickEvents.END_CLIENT_TICK.register(FogWeather::tick);

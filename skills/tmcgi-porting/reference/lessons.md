@@ -1,0 +1,39 @@
+# Lessons from earlier ports
+
+What went wrong in earlier ports, how it showed, how it was found, and what to check in yours. Each lesson names the trait it belongs to; the version in brackets is where it was found, as an example. Check every lesson against your version in stage 1.4 and test it in stage 5.
+
+## Build and loading
+
+1. **Reflection by Mojang names on obfuscated versions** (run-time names; 1.20.1). Works in the development environment, finds nothing in the game. Use the access widener (`accessible field|method|class ...`) or mixin accessors for every private member of Minecraft; Loom remaps them.
+2. **Mixin targets.** Loom remaps targets of obfuscated versions; when in doubt, `javap` the mapped jar for the method and its descriptor. Mod targets (`@Pseudo`, string targets) take `remap = false`.
+3. **A non-mixin class in the mixin package** (1.20.1): the game does not start (`IllegalClassLoadError`). Duck interfaces and helpers go in another package.
+4. **Version strings.** Fabric Loader warns when the mod version is not SemVer; version comparison may then not work. The version is the maintainer's decision; tell them. A release of the Bridge alone may keep the handshake version, so that it works with the renderer already released, and change only its label (Beta0.3.0-patch2): the handshake is checked both ways, and a renderer takes only the bridge versions it names.
+
+## Names across versions
+
+5. **Texture names** (1.20.1): the armour and entity glint is `enchanted_glint_entity.png` there, the renderer knows it by the main version's name `enchanted_glint_armor.png`. Send the renderer's name.
+6. **Fabric convention tags** (1.20.1): older Fabric API has v1 names (`c:snowy`, `c:caves`, `c:climate_dry`), newer v2 (`c:is_snowy`…). Biome fog was wrong until the tags were renamed.
+7. **The renderer's string matches**: water, lava, air variants, fire, glass, ice, kelp, seagrass, bubble columns, slime and honey, the dimension ids. Check each exists in the target.
+
+## Colours and textures
+
+8. **Asking a tint provider without a level** (block tints; 1.20.1). Providers for sugar cane (grass colour) and for water, bubble columns and water cauldrons (water colour) return -1 when called with a null level, and many mods copy that. The first build took them for untinted: grey sugar cane and cauldron water. Decide "tinted" by whether a provider is registered (`BlockColors`' id mapper); call providers only with the real level and position. Check: `javap -c` the target's `BlockColors` for lambdas returning `iconst_m1` before `BiomeColors.getAverage*Color`.
+9. **Models that change by place** (block models; 1.20.1). Exporting only `getQuads` at no place loses connected textures and other place-dependent models. That is a gap, not a limitation, where the game supports such models. How to do it where Fabric's renderer API is older (1.20.1): Fabric's renderer API before 26.x has no `emitQuads` that takes a bare emitter: a model draws itself with `emitBlockQuads(level, state, pos, random, RenderContext)`, so the port needs its own `RenderContext`. It must apply the pushed transforms (Continuity makes connected textures with them) to the quads the model emits and to those of the vanilla models it hands back (`bakedModelConsumer`, abstract there), cull only what Minecraft would skip against the neighbour (see the end of this item), and take the quads per block (no geometry key), on the section threads, never the client thread. Positional = not `isVanillaAdapter()`, and only when a renderer is registered (Sodium 0.5 needs Indium for one). Beware: the renderer (Indigo; Indium likewise) overrides the vanilla model's `emitBlockQuads` and casts the context to its own internal class, so a wrapper (`ForwardingBakedModel`: Continuity, Create) that hands your context to a vanilla model throws `ClassCastException` and the block falls back to its model at no place (seen in game: glass without connected textures). Intercept at the wrapper (a mixin at `ForwardingBakedModel.emitBlockQuads` HEAD sends a vanilla wrapped model's quads straight into your context, through the transforms). Injecting into the renderer's interface default method is not an option (Mixin 0.8.7: no injectors in interface mixins by default). Composite models with a non-vanilla part (Fabric's weighted/multipart `emitBlockQuads`) can still hit it; they fall back with a warning. Also: do not keep every culled face. Neighbouring variants have different palette entries, and the renderer leaves out a translucent face against the same block only when the two entries are equal, so the faces between two connected glass blocks were drawn (thin seams and pale planes inside a glass wall). Leave out a face Minecraft would skip against its neighbour (`state.skipRendering(neighbour, side)`) when taking a variant's quads, keep the rest; where variants are cached by a geometry key, add those six sides to the key.
+
+## Time
+
+10. **Partial tick while paused** (partial tick; 1.20.1). `Minecraft.getFrameTime()` kept cycling while a single player game was paused, while the game drew with `pausePartialTick`; entities, the hand and particles twitched back and forth on the pause screen. Use one helper for the partial tick the game draws with, everywhere (entities, hand, particles, lights, FOV, API frames). Check: `javap -c` the getter and what `Minecraft` passes to `GameRenderer.render` while paused; test by pausing during an animation.
+
+## Window and interface
+
+11. **Overlays that write alpha 1** (vignette; 1.20.1). `Gui.renderVignette` blends with `blendFuncSeparate(ZERO, ONE_MINUS_SRC_COLOR, ONE, ZERO)`, writing alpha 1 over the whole frame: in the renderer's window mode the interface readback turned black and the world showed only through the hotbar. Skip such overlays while the renderer's window shows the world.
+12. **Borderless fullscreen** (window; 1.20.1). Where the game has only exclusive fullscreen, the port makes its own borderless mode for the renderer's window mode and turns it on with that mode; leaving fullscreen falls back to Minecraft's window. Keep the player-facing hints true for each version (on versions where the game has its own borderless mode the player sets it).
+13. **Builder calls whose order matters** (settings screens; 1.20.1). 26.x's `CycleButton.builder(label, initial)` takes the initial value with the label; 1.20.1's `withInitialValue(x)` looks x up in the values given so far, so written before `withValues(...)` it found nothing, the button showed x but cycled from the first value: every click gave the second value (anti-aliasing stuck on TAA, the window mode stuck on the Unreal Engine window). Fixed for good by keeping the version difference out of the screens: every Bridge has `CycleButtons.of(label, values, current)` (26.x: `builder(label, current).withValues(values)`; 1.20.x: `builder(label).withValues(values).withInitialValue(current)`), and the screens call only that, so their button code is the same in every Bridge. A new port writes its own `CycleButtons` and leaves the screens' calls alone. Generally: where the game's API differs but the screens' use of it does not, put a small helper with the same signature in every Bridge rather than rewriting each call site. Test every cycling button by clicking it through all its values and back.
+
+## Diagnostics
+
+14. **Inspect without its call list** (capture model; 1.20.1). The first port did not write the drawing calls into `/tmcgi inspect`: translator authors could not see what was drawn. Every capture point of a buffer-model port notes its call (model part, item, block, vertices with the class that drew them, flame, name tag, text) with its records.
+
+## Performance
+
+15. **Rendering mods that draw past the drop point** (drawing API; Sodium 0.5 on 1.20.1). The whole terrain was drawn and thrown away. See [compat-mods.md](compat-mods.md).

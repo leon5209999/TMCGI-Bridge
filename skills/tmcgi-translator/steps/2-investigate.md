@@ -21,6 +21,8 @@ The triage table, the target mod's jar, a JDK (`javap` is enough; a full decompi
 
 ## 2.2 Identify the drawing path
 
+The table is written for the submit model. For a version with the buffer model ([versions.md](../reference/versions.md)), read "submits through the submit system" as "draws into the `MultiBufferSource` it is given", "`submitCustomGeometry`" as "writes its own vertices into a `VertexConsumer` from that buffer source", and "own pipeline / direct draws" as `Tesselator`, `BufferUploader`, `RenderSystem`, its own `VertexBuffer` or GL calls ([capture.md](../reference/capture.md), buffer model). There the class prefix of custom geometry is the entity's or block entity's renderer class.
+
 | Path | How to recognise it | What TMCGI sees | Typical translator approach |
 |---|---|---|---|
 | Entity / block entity renderer submitting models through Minecraft's submit system | extends Minecraft's entity or block entity renderer; calls `submitModel`, `submitCustomGeometry`, item/block submit methods | Captured as parts (`inspect` shows records) | Usually nothing, or `hookParts` |

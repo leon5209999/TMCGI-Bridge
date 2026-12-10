@@ -168,7 +168,7 @@ final class TmcgiRenderScreen extends OptionsSubScreen {
         if (!keys.contains(current)) {
             keys.add(current);
         }
-        return net.minecraft.client.gui.components.CycleButton.<String>builder(key -> {
+        return CycleButtons.<String>of(key -> {
             if (key.startsWith("up:")) {
                 String id = key.substring(3);
                 return Component.literal(TmcgiSettings.upscalers().stream().filter(u -> u.id().equals(id)).map(TmcgiSettings.Upscaler::name).findFirst().orElse(id));
@@ -180,7 +180,7 @@ final class TmcgiRenderScreen extends OptionsSubScreen {
                 }
             }
             return Component.literal(key);
-        }, current).withValues(keys).withTooltip(key -> TmcgiSettingsScreen.tip("option.antiAliasingMode"))
+        }, keys, current).withTooltip(key -> TmcgiSettingsScreen.tip("option.antiAliasingMode"))
             .create(0, 0, 150, 20, TmcgiSettingsScreen.t("option.antiAliasingMode"), (button, key) -> {
             if (key.startsWith("up:")) {
                 String id = key.substring(3);
@@ -201,8 +201,8 @@ final class TmcgiRenderScreen extends OptionsSubScreen {
         for (TmcgiSettings.Choice choice : choices) {
             ids.add(choice.id());
         }
-        return net.minecraft.client.gui.components.CycleButton.<String>builder(id -> choices.stream().filter(c -> c.id().equals(id)).findFirst()
-            .map(TmcgiRenderScreen::choiceName).orElse(Component.literal(id)), current).withValues(ids).withTooltip(id -> TmcgiSettingsScreen.tip(name))
+        return CycleButtons.<String>of(id -> choices.stream().filter(c -> c.id().equals(id)).findFirst()
+            .map(TmcgiRenderScreen::choiceName).orElse(Component.literal(id)), ids, current).withTooltip(id -> TmcgiSettingsScreen.tip(name))
             .create(0, 0, 150, 20, TmcgiSettingsScreen.t(name), (button, id) -> {
                 set.accept(id);
                 TmcgiSettings.changed();
@@ -215,11 +215,9 @@ final class TmcgiRenderScreen extends OptionsSubScreen {
      */
     private static net.minecraft.client.gui.components.CycleButton<Integer> rayLightingButton() {
         boolean rayTracing = TmcgiSettings.hardwareRayTracing;
-        net.minecraft.client.gui.components.CycleButton<Integer> button = net.minecraft.client.gui.components.CycleButton.<Integer>builder(
+        net.minecraft.client.gui.components.CycleButton<Integer> button = CycleButtons.<Integer>of(
                 v -> TmcgiSettingsScreen.t(v == TmcgiSettings.RAY_LIGHTING_ALL ? "option.rayLighting.all"
-                    : v == TmcgiSettings.RAY_LIGHTING_REFLECTIONS ? "option.rayLighting.reflections" : "option.rayLighting.surfaceCache"),
-                rayTracing ? TmcgiSettings.rayLighting : TmcgiSettings.RAY_LIGHTING_SURFACE_CACHE)
-            .withValues(java.util.Arrays.stream(TmcgiSettings.RAY_LIGHTING_MODES).boxed().toList())
+                    : v == TmcgiSettings.RAY_LIGHTING_REFLECTIONS ? "option.rayLighting.reflections" : "option.rayLighting.surfaceCache"), java.util.Arrays.stream(TmcgiSettings.RAY_LIGHTING_MODES).boxed().toList(), rayTracing ? TmcgiSettings.rayLighting : TmcgiSettings.RAY_LIGHTING_SURFACE_CACHE)
             .withTooltip(v -> TmcgiSettingsScreen.tip(rayTracing ? "option.rayLighting" : "option.rayLighting.needsRayTracing"))
             .create(0, 0, 310, 20, TmcgiSettingsScreen.t("option.rayLighting"), (b, value) -> {
                 TmcgiSettings.rayLighting = value;
@@ -303,9 +301,8 @@ final class TmcgiRenderScreen extends OptionsSubScreen {
                     // The lighting and reflections button can be changed only with hardware ray tracing.
                     remake();
                 }, false));
-        net.minecraft.client.gui.components.CycleButton<Boolean> ueWindowButton = net.minecraft.client.gui.components.CycleButton.<Boolean>builder(
-                v -> TmcgiSettingsScreen.t(v ? "option.ueWindow.ue" : "option.ueWindow.minecraft"), TmcgiSettings.ueWindow)
-            .withValues(java.util.List.of(Boolean.FALSE, Boolean.TRUE))
+        net.minecraft.client.gui.components.CycleButton<Boolean> ueWindowButton = CycleButtons.<Boolean>of(
+                v -> TmcgiSettingsScreen.t(v ? "option.ueWindow.ue" : "option.ueWindow.minecraft"), java.util.List.of(Boolean.FALSE, Boolean.TRUE), TmcgiSettings.ueWindow)
             .withTooltip(v -> net.minecraft.client.gui.components.Tooltip.create(TmcgiSettingsScreen.t("option.ueWindow.tooltip")))
             .create(0, 0, 310, 20, TmcgiSettingsScreen.t("option.ueWindow"), (button, value) -> {
                 TmcgiSettings.ueWindow = value;
@@ -324,10 +321,9 @@ final class TmcgiRenderScreen extends OptionsSubScreen {
             // Minecraft decides which lights there are, so this needs no restart.
             TmcgiSettingsScreen.toggle("option.dynamicLights", TmcgiSettings.dynamicLights, v -> TmcgiSettings.dynamicLights = v, true));
         // The renderer looks at it every frame, so it needs no restart.
-        list.addBig(net.minecraft.client.gui.components.CycleButton.<Integer>builder(
+        list.addBig(CycleButtons.<Integer>of(
                 v -> TmcgiSettingsScreen.t(v == TmcgiSettings.TRANSLUCENT_LIGHT_FULL ? "option.translucentLightResolution.full"
-                    : v == TmcgiSettings.TRANSLUCENT_LIGHT_HALF ? "option.translucentLightResolution.half" : "option.translucentLightResolution.off"), TmcgiSettings.translucentLight)
-            .withValues(java.util.List.of(TmcgiSettings.TRANSLUCENT_LIGHT_OFF, TmcgiSettings.TRANSLUCENT_LIGHT_HALF, TmcgiSettings.TRANSLUCENT_LIGHT_FULL))
+                    : v == TmcgiSettings.TRANSLUCENT_LIGHT_HALF ? "option.translucentLightResolution.half" : "option.translucentLightResolution.off"), java.util.List.of(TmcgiSettings.TRANSLUCENT_LIGHT_OFF, TmcgiSettings.TRANSLUCENT_LIGHT_HALF, TmcgiSettings.TRANSLUCENT_LIGHT_FULL), TmcgiSettings.translucentLight)
             .withTooltip(v -> net.minecraft.client.gui.components.Tooltip.create(TmcgiSettingsScreen.t("option.translucentLightResolution.tooltip")))
             .create(0, 0, 310, 20, TmcgiSettingsScreen.t("option.translucentLightResolution"), (button, value) -> {
                 TmcgiSettings.translucentLight = value;
@@ -335,18 +331,16 @@ final class TmcgiRenderScreen extends OptionsSubScreen {
             }));
         list.addBig(new BlockLightSlider());
         // Minecraft and the renderer look at it every frame, so it needs no restart. Both windows use it (see TmcgiSettings.frameSync).
-        net.minecraft.client.gui.components.CycleButton<Integer> frameSync = net.minecraft.client.gui.components.CycleButton.<Integer>builder(
+        net.minecraft.client.gui.components.CycleButton<Integer> frameSync = CycleButtons.<Integer>of(
                 mode -> TmcgiSettingsScreen.t(mode == TmcgiSettings.FRAME_SYNC_FULL ? "option.waitForRenderer.full"
-                    : mode == TmcgiSettings.FRAME_SYNC_HALF ? "option.waitForRenderer.half" : "option.waitForRenderer.off"), TmcgiSettings.effectiveFrameSync())
-            .withValues(java.util.List.of(TmcgiSettings.FRAME_SYNC_FULL, TmcgiSettings.FRAME_SYNC_HALF, TmcgiSettings.FRAME_SYNC_OFF))
+                    : mode == TmcgiSettings.FRAME_SYNC_HALF ? "option.waitForRenderer.half" : "option.waitForRenderer.off"), java.util.List.of(TmcgiSettings.FRAME_SYNC_FULL, TmcgiSettings.FRAME_SYNC_HALF, TmcgiSettings.FRAME_SYNC_OFF), TmcgiSettings.effectiveFrameSync())
             .withTooltip(v -> net.minecraft.client.gui.components.Tooltip.create(TmcgiSettingsScreen.t("option.waitForRenderer.tooltip")))
             .create(0, 0, 310, 20, TmcgiSettingsScreen.t("option.waitForRenderer"), (button, value) -> {
                 TmcgiSettings.frameSync = value;
                 TmcgiSettings.changedLive();
             });
         list.addBig(frameSync);
-        list.addBig(net.minecraft.client.gui.components.CycleButton.<Boolean>builder(TmcgiSettingsScreen::onOff, TmcgiSettings.lightLimit)
-            .withValues(java.util.List.of(Boolean.TRUE, Boolean.FALSE))
+        list.addBig(CycleButtons.<Boolean>of(TmcgiSettingsScreen::onOff, java.util.List.of(Boolean.TRUE, Boolean.FALSE), TmcgiSettings.lightLimit)
             .withTooltip(v -> net.minecraft.client.gui.components.Tooltip.create(TmcgiSettingsScreen.t("option.lightLimit.tooltip")))
             .create(0, 0, 310, 20, TmcgiSettingsScreen.t("option.lightLimit"), (button, value) -> {
                 TmcgiSettings.lightLimit = value;

@@ -81,8 +81,7 @@ public class TmcgiSettingsScreen extends OptionsSubScreen {
         for (int i = 0; i < TmcgiSettings.PRESET_NAMES.length; i++) {
             presets.add(i);
         }
-        list.addBig(CycleButton.<Integer>builder(v -> v < 0 ? t("preset.custom") : t(TmcgiSettings.PRESET_NAMES[v]), TmcgiSettings.currentPreset())
-            .withValues(presets)
+        list.addBig(CycleButtons.<Integer>of(v -> v < 0 ? t("preset.custom") : t(TmcgiSettings.PRESET_NAMES[v]), presets, TmcgiSettings.currentPreset())
             .withTooltip(v -> tip("option.preset"))
             .create(0, 0, 310, 20, t("option.preset"), (button, value) -> {
                 if (value >= 0) {
@@ -112,14 +111,14 @@ public class TmcgiSettingsScreen extends OptionsSubScreen {
         if (!all.contains(current)) {
             all.add(current);
         }
-        return CycleButton.<Integer>builder(v -> {
+        return CycleButtons.<Integer>of(v -> {
             for (int i = 0; i < values.length; i++) {
                 if (values[i] == v) {
                     return names[i];
                 }
             }
             return Component.literal(Integer.toString(v));
-        }, current).withValues(all).withTooltip(v -> tip(name)).create(0, 0, 150, 20, t(name), (button, value) -> {
+        }, all, current).withTooltip(v -> tip(name)).create(0, 0, 150, 20, t(name), (button, value) -> {
             set.accept(value);
             TmcgiSettings.changed();
         });
@@ -135,8 +134,7 @@ public class TmcgiSettingsScreen extends OptionsSubScreen {
 
     /** With live, the change goes to the running renderer at once instead of with the restart when the page is left. name is a key of t. */
     static CycleButton<Boolean> toggle(String name, boolean current, java.util.function.Function<Boolean, Component> label, java.util.function.Consumer<Boolean> set, boolean live) {
-        return CycleButton.<Boolean>builder(label::apply, current)
-            .withValues(List.of(Boolean.TRUE, Boolean.FALSE))
+        return CycleButtons.<Boolean>of(label::apply, List.of(Boolean.TRUE, Boolean.FALSE), current)
             .withTooltip(v -> tip(name))
             .create(0, 0, 150, 20, t(name), (button, value) -> {
                 set.accept(value);

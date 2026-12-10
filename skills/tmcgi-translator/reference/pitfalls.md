@@ -54,6 +54,14 @@ Mistakes real translators made, roughly by how much damage they did. Check your 
 27g. **Cloth that stretches, sinks into the body or is rebuilt every frame.** Pin a whole edge (stretch is limited from the pinned vertices), put colliders in the cloth's axes (after `rotation`), and change only look, physics other than density, placement and wind per frame: a new mesh, colliders or density rebuild it and restart it from rest. Follow the body's pose yourself when it is not upright (swimming, crawling). Details: the cape example's pitfalls in [examples.md](examples.md).
 27h. **Screen buffers in another aspect.** A buffer covers the whole picture: give it the window's aspect, or its pixels are stretched. Expect it a frame or two late, and remember translucent things are not in a mask.
 
+## Minecraft versions
+
+33. **One jar for every Minecraft version.** A translator jar is built against one Minecraft version and one Bridge (its `fabric.mod.json` `"minecraft"` range). Build one per version, each against that version's Bridge jar and the target mod's build for it ([versions.md](versions.md)).
+34. **Reflection by Mojang names on obfuscated versions.** Versions that run with intermediary names ([versions.md](versions.md), "Run-time names"): `getDeclaredField("someMinecraftField")` or `getMethod("someMinecraftMethod")` finds nothing at run time, though it works in the development environment. Use an access widener or a mixin accessor for Minecraft's private members. (Reflection into the target mod's own classes, pitfall 9, is unaffected.)
+35. **Interpolating with the wrong partial tick.** On some versions the partial tick getter keeps running while a single player game is paused, but the game draws with a separate paused value (1.20.1: `Minecraft.getFrameTime()` vs `pausePartialTick`). Anything placed per frame with it (a model following an entity, a light on a projectile, an effect on a moving part) twitches back and forth on the pause screen. Check your version ([versions.md](versions.md), "Partial tick") and use what the game draws with.
+36. **Assuming a capture verdict holds on another version.** The capture paths differ ([capture.md](capture.md)): an entity renderer that draws with `Tesselator` is not captured on a buffer-model version, while the same mod's build for a submit-model version, drawing through the submit system, is. Triage each version.
+37. **Custom geometry claims by helper class on buffer-model versions.** There the class prefix of `CUSTOM_GEOMETRY` is the entity's or block entity's renderer class, not the helper that writes the vertices; geometry drawn with the hand or by a particle has none. Claim by render type there, or claim the entity.
+
 ## Performance
 
 27. **Allocating in hooks.** Part and particle hooks run many times per frame. No string building, no boxing, no lambdas created per call.
@@ -64,4 +72,4 @@ Mistakes real translators made, roughly by how much damage they did. Check your 
 ## Assessment
 
 31. **Estimating from the feature list.** An assessment of a gun mod counted its first-person weapons, animations and attachments as work to rebuild, but TMCGI already captures first-person hands and held items through Minecraft's own first-person renderer, custom geometry included. Trace each thing's drawing code to where it ends and check it against [capture.md](capture.md) (and the Bridge's source) before saying how hard an adaptation is.
-32. **Mistaking "complex" for "not captured".** Big models, many animated parts, Bedrock/GeckoLib-style models and block entity animations are captured when they go through the submit system. What decides it is where the drawing ends (submit call, custom geometry, or the mod's own pass), not how elaborate it is.
+32. **Mistaking "complex" for "not captured".** Big models, many animated parts, Bedrock/GeckoLib-style models and block entity animations are captured when they go through the submit system (submit model) or the buffer source they are given (buffer model). What decides it is where the drawing ends (submit call, custom geometry, or the mod's own pass), not how elaborate it is.

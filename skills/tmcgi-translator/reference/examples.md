@@ -4,6 +4,8 @@ Five working translators in the repository, each showing a different part of the
 
 All examples: https://github.com/leon5209999/TMCGI-Bridge/tree/main/examples
 
+The examples are built for the main Bridge's Minecraft version. Their API code works unchanged on every Bridge; for another version their mixins, hook points and Minecraft calls follow that version's traits ([versions.md](versions.md): capture model, run-time names, Java, resource ids, partial tick).
+
 ## Litematica — submitting geometry the Bridge never sees
 
 https://github.com/leon5209999/TMCGI-Bridge/tree/main/examples/litematica-tmcgi

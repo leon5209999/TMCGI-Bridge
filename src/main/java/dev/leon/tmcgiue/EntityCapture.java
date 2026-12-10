@@ -462,6 +462,7 @@ public final class EntityCapture {
         repackSurfaces();
         drainTextures();
         retryTextures();
+        drainPaletted();
         for (int id : replacedTextures) {
             if (id < sentTextures) {
                 connection.send(textureFrames.get(id));
@@ -1010,6 +1011,9 @@ public final class EntityCapture {
         } else if (uvMapping instanceof TextureAtlasSprite sprite) {
             // A model drawn with a sprite of an atlas (the books, the bell, the chests, the beds, the signs): the render type is the atlas, and the model's uv are those of the sprite's own image.
             texture = spriteTexture(sprite).id();
+        } else if (uvMapping instanceof net.minecraft.client.resources.palette.PalettedTextureManager.Handle handle) {
+            // A texture coloured by a palette at run time (worn armour trims since 26.x): a slot of a texture of the PalettedTextureManager, the model's uv those of the slot.
+            texture = palettedTexture(handle);
         } else {
             texture = textureOf(renderType);
         }
@@ -1509,6 +1513,131 @@ public final class EntityCapture {
         spriteTextures.put(key, made);
         textureNames.put(made.id(), name.toString());
         return made;
+    }
+
+    /** Per slot of a PalettedTextureManager texture (its texture, place and size), the id of the texture made of it. */
+    private final Map<String, Integer> palettedTextures = new HashMap<>();
+    /** Slots whose texture is being read back from the graphics card into a directory (TextureUtil.writeAsPNG finishes later): the slot is cut out when the file is there. */
+    private final Map<Integer, PalettedRead> palettedReads = new HashMap<>();
+
+    /** A slot by its corners in the texture (0 to 1): its pixels are found once the texture's size is known. */
+    private record PalettedRead(java.nio.file.Path directory, String name, float u0, float v0, float u1, float v1, long deadline) {
+    }
+
+    private static final long PALETTED_READ_NANOS = 5_000_000_000L;
+
+    /**
+     * The texture of a palette coloured slot (a PalettedTextureManager.Handle: worn armour trims since 26.x): the slot's pixels as a texture of their own, so that the
+     * model's uv (those of the slot, as with a sprite) fit. Only public interfaces: the handle's texture (textureLocation, from TextureManager.getTexture) and its corners
+     * (UvMapping.getU and getV of 0 and 1). The manager's textures exist only on the graphics card (an atlas) or, when it is full, as a DynamicTexture; the atlas is
+     * read back (TextureUtil.writeAsPNG, keeping the alpha) and the slot cut out a frame or two later (drainPaletted). Until then, and if it cannot be read, the part is untextured. Render thread.
+     */
+    private int palettedTexture(net.minecraft.client.resources.palette.PalettedTextureManager.Handle handle) {
+        Identifier location = handle.textureLocation();
+        float u0 = handle.getU(0.0f);
+        float u1 = handle.getU(1.0f);
+        float v0 = handle.getV(0.0f);
+        float v1 = handle.getV(1.0f);
+        String key = location + "@" + u0 + "," + v0 + "," + u1 + "," + v1;
+        Integer known = palettedTextures.get(key);
+        if (known != null) {
+            return known;
+        }
+        int id = textureFrames.size();
+        String name = "tmcgi:paletted/" + key;
+        palettedTextures.put(key, id);
+        textureNames.put(id, key);
+        textureFrames.add(pngTextureFrame(id, name, new byte[0]));
+        try {
+            // Registered by the manager before the model was drawn with it (its render type names it), so getTexture finds it and registers nothing.
+            Object texture = Minecraft.getInstance().getTextureManager().getTexture(location);
+            if (texture instanceof net.minecraft.client.renderer.texture.DynamicTexture dynamic && dynamic.getPixels() != null) {
+                textureFrames.set(id, pngTextureFrame(id, name, cutOut(dynamic.getPixels(), u0, v0, u1, v1, key)));
+            } else if (texture instanceof net.minecraft.client.renderer.texture.AbstractTexture gpu && gpu.getTexture() != null) {
+                // Read back as it is: the texture's own dump (Dumpable) makes the transparent pixels opaque black for viewing, which covered the armour under the trim.
+                java.nio.file.Path directory = java.nio.file.Files.createTempDirectory("tmcgi-paletted");
+                com.mojang.blaze3d.platform.TextureUtil.writeAsPNG(directory, "slot", gpu.getTexture(), 0, color -> color);
+                palettedReads.put(id, new PalettedRead(directory, name, u0, v0, u1, v1, System.nanoTime() + PALETTED_READ_NANOS));
+            } else if (REPORTED.add("paletted-kind:" + location)) {
+                TmcgiUeBridgeClient.LOGGER.warn("The palette coloured texture {} is of a kind that cannot be read ({}): the part stays untextured", location,
+                    texture.getClass().getName());
+            }
+        } catch (Exception e) {
+            if (REPORTED.add("paletted-read:" + key)) {
+                TmcgiUeBridgeClient.LOGGER.warn("The palette coloured texture {} could not be read", key, e);
+            }
+        }
+        return id;
+    }
+
+    /** Render thread, every frame: the slots whose texture was written by now are cut out and replace their (empty) frame. */
+    private void drainPaletted() {
+        if (palettedReads.isEmpty()) {
+            return;
+        }
+        long now = System.nanoTime();
+        var iterator = palettedReads.entrySet().iterator();
+        while (iterator.hasNext()) {
+            var entry = iterator.next();
+            int id = entry.getKey();
+            PalettedRead read = entry.getValue();
+            java.nio.file.Path png = null;
+            try (var files = java.nio.file.Files.list(read.directory())) {
+                png = files.filter(file -> file.toString().endsWith(".png")).sorted().findFirst().orElse(null);
+            } catch (java.io.IOException e) {
+                // Tried again next frame, until the deadline.
+            }
+            if (png == null && now < read.deadline()) {
+                continue;
+            }
+            iterator.remove();
+            try {
+                if (png != null) {
+                    // A file still being written is read again next frame (the read fails or the image is short).
+                    byte[] bytes = java.nio.file.Files.readAllBytes(png);
+                    try (com.mojang.blaze3d.platform.NativeImage image = com.mojang.blaze3d.platform.NativeImage.read(bytes)) {
+                        textureFrames.set(id, pngTextureFrame(id, read.name(), cutOut(image, read.u0(), read.v0(), read.u1(), read.v1(), read.name())));
+                        replacedTextures.add(id);
+                    }
+                } else if (REPORTED.add("paletted-late:" + read.name())) {
+                    TmcgiUeBridgeClient.LOGGER.warn("The palette coloured texture {} was not read back in time: the part stays untextured", read.name());
+                }
+            } catch (Exception e) {
+                if (now < read.deadline()) {
+                    palettedReads.put(id, read);
+                    return;
+                }
+                if (REPORTED.add("paletted-read:" + read.name())) {
+                    TmcgiUeBridgeClient.LOGGER.warn("The palette coloured texture {} could not be read", read.name(), e);
+                }
+            }
+            deleteDirectory(read.directory());
+        }
+    }
+
+    /** The rectangle between the corners (0 to 1, either way round) of an image, as a png. */
+    private static byte[] cutOut(com.mojang.blaze3d.platform.NativeImage source, float u0, float v0, float u1, float v1, String key) throws java.io.IOException {
+        int width = source.getWidth();
+        int height = source.getHeight();
+        int x = Math.max(0, Math.min(width - 1, Math.round(Math.min(u0, u1) * width)));
+        int y = Math.max(0, Math.min(height - 1, Math.round(Math.min(v0, v1) * height)));
+        int w = Math.max(1, Math.min(width - x, Math.round(Math.abs(u1 - u0) * width)));
+        int h = Math.max(1, Math.min(height - y, Math.round(Math.abs(v1 - v0) * height)));
+        try (var slot = new com.mojang.blaze3d.platform.NativeImage(com.mojang.blaze3d.platform.NativeImage.Format.RGBA, w, h, false)) {
+            source.copyRect(slot, x, y, 0, 0, w, h, false, false);
+            return TextureScaler.limit(encodePng(slot), TextureScaler.ENTITY_SIZE, key);
+        }
+    }
+
+    private static void deleteDirectory(java.nio.file.Path directory) {
+        try (var files = java.nio.file.Files.list(directory)) {
+            for (java.nio.file.Path file : (Iterable<java.nio.file.Path>) files::iterator) {
+                java.nio.file.Files.deleteIfExists(file);
+            }
+            java.nio.file.Files.deleteIfExists(directory);
+        } catch (java.io.IOException e) {
+            // A temporary directory: left for the system.
+        }
     }
 
     /** The png in the packs that the sprite was made from, or null. */

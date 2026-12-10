@@ -37,9 +37,16 @@ java {
 }
 
 sourceSets {
+    // The translator API and the platform's core (common/): the same source for every Minecraft version's Bridge, free of Minecraft classes and
+    // Java 17 compatible (older Minecraft versions run on Java 17). Only this file's version-specific part lives in src/.
+    main {
+        java {
+            srcDir 'common/src/main/java'
+        }
+    }
     housingCheck {
         compileClasspath = sourceSets.main.output + sourceSets.main.compileClasspath.filter {
-            it.name.startsWith('log4j-') || it.name.startsWith('slf4j-api-')
+            it.name.startsWith('log4j-') || it.name.startsWith('slf4j-api-') || it.name.startsWith('jna-')
         }
         runtimeClasspath = output + compileClasspath
     }
@@ -113,3 +120,15 @@ def clothTest = tasks.register('clothTest', JavaExec) {
     mainClass = 'dev.leon.tmcgiue.core.ClothTest'
 }
 tasks.named('check') { dependsOn clothTest }
+
+// common/ must stay Java 17 code (Minecraft 1.20.x runs on Java 17): compiled once more at release 17 by every build.
+def commonJava17Check = tasks.register('commonJava17Check', JavaCompile) {
+    group = 'verification'
+    description = 'Compiles common/ (translator API and core) at Java 17.'
+    source = fileTree('common/src/main/java')
+    classpath = sourceSets.main.compileClasspath.filter { it.name.startsWith('slf4j-api-') || it.name.startsWith('jna-') }
+    destinationDirectory = layout.buildDirectory.dir('commonJava17')
+    options.release = 17
+    options.encoding = 'UTF-8'
+}
+tasks.named('check') { dependsOn commonJava17Check }

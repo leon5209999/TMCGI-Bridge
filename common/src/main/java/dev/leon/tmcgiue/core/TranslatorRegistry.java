@@ -259,6 +259,21 @@ public final class TranslatorRegistry {
         return list;
     }
 
+    /** A translator whose API range does not overlap this TMCGI's: tooNew when it needs a newer TMCGI, otherwise this TMCGI no longer provides its versions. */
+    public record ApiMismatch(String id, String mod, dev.leon.tmcgiue.api.ApiRange needs, boolean tooNew) {
+    }
+
+    /** The translators that stay inactive because of their API range (switched off ones included: the range is the reason either way). */
+    public List<ApiMismatch> apiMismatches() {
+        List<ApiMismatch> list = new ArrayList<>();
+        for (Entry entry : entries) {
+            if (!entry.apiFits) {
+                list.add(new ApiMismatch(entry.id, entry.ownerMod, entry.apiRange, entry.apiRange.min() > TmcgiApi.SUPPORTED.max()));
+            }
+        }
+        return list;
+    }
+
     /** One line per translator: id, mod, state, targets, claims. */
     public List<String> describe() {
         List<String> lines = new ArrayList<>();

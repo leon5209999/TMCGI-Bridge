@@ -29,15 +29,13 @@ final class TmcgiWeatherScreen extends OptionsSubScreen {
         // Fog weather is decided in Minecraft (FogWeather), so these are only kept: no restart of the renderer.
         net.minecraft.network.chat.Component[] modeNames = TmcgiSettingsScreen.texts(TmcgiSettings.FOG_MODE_NAMES);
         list.addSmall(
-            net.minecraft.client.gui.components.CycleButton.<Integer>builder(v -> modeNames[v], TmcgiSettings.fogMode)
-                .withValues(java.util.Arrays.stream(TmcgiSettings.FOG_MODES).boxed().toList())
+            CycleButtons.<Integer>of(v -> modeNames[v], java.util.Arrays.stream(TmcgiSettings.FOG_MODES).boxed().toList(), TmcgiSettings.fogMode)
                 .withTooltip(v -> net.minecraft.client.gui.components.Tooltip.create(TmcgiSettingsScreen.t(TmcgiSettings.FOG_MODE_NAMES[v] + ".tooltip")))
                 .create(0, 0, 150, 20, TmcgiSettingsScreen.t("option.fogWeather"), (button, value) -> {
                     TmcgiSettings.fogMode = value;
                     TmcgiSettings.changedLocal();
                 }),
-            net.minecraft.client.gui.components.CycleButton.<Integer>builder(v -> net.minecraft.network.chat.Component.literal(v + "%"), TmcgiSettings.fogChance)
-                .withValues(java.util.Arrays.stream(TmcgiSettings.FOG_CHANCES).boxed().toList())
+            CycleButtons.<Integer>of(v -> net.minecraft.network.chat.Component.literal(v + "%"), java.util.Arrays.stream(TmcgiSettings.FOG_CHANCES).boxed().toList(), TmcgiSettings.fogChance)
                 .withTooltip(v -> net.minecraft.client.gui.components.Tooltip.create(TmcgiSettingsScreen.t("option.fogChance.tooltip")))
                 .create(0, 0, 150, 20, TmcgiSettingsScreen.t("option.fogChance"), (button, value) -> {
                     TmcgiSettings.fogChance = value;

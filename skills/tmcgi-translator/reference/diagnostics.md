@@ -6,7 +6,7 @@ You usually cannot see the renderer's picture. These give machine-readable feedb
 
 Aim the crosshair at an entity, a block (with or without a block entity), or near particles, then run it.
 
-- **Entity**: id, type, owning mod, entity class and renderer class (with their mods), position, distance, which translator claims it and by which rule. On the next frame TMCGI records that entity in full and lists every submit call: method, arguments (render type and texture, model class, for custom geometry the drawing class and its mod) and how many records TMCGI produced from it.
+- **Entity**: id, type, owning mod, entity class and renderer class (with their mods), position, distance, which translator claims it and by which rule. On the next frame TMCGI records that entity in full and lists every submit call: method, arguments (render type and texture, model class, for custom geometry the drawing class and its mod) and how many records TMCGI produced from it. On a buffer-model Bridge there are no submit calls: the list names the place the Bridge took each drawing instead (`modelPart`, `item`, `block`, `vertices` for everything else drawn into the buffers, with the class that drew it, `flame`, `nameTag`, `text`).
 - **Block**: id, state, mod, block class, render shape, light level, fluid; with a block entity, its submit calls as above.
 - If no entity frame arrives within 2 seconds (renderer not connected), the file is still written and says why.
 
@@ -16,8 +16,8 @@ Use it to answer: *Is it captured? By which call? With which render type and tex
 
 Default 5 seconds, 1–60. Keep the target content on screen while it runs.
 
-- `direct_draws`: GPU draws in Minecraft's world pass during the window, grouped by pipeline and by the first calling class outside Minecraft, rendering libraries, Fabric and TMCGI. An entry with a `mod` and `class` and `"suspect": true` is a mod drawing past the submit system — **TMCGI never sees it**; a translator must take it over. Entries of mod `minecraft` are expected. A mod drawing with raw OpenGL/Vulkan outside Minecraft's render passes is not visible here at all.
-- `unhandled_calls`: submit methods TMCGI does not record, per entity or block entity type.
+- `direct_draws`: GPU draws in Minecraft's world pass during the window, grouped by pipeline and by the first calling class outside Minecraft, rendering libraries, Fabric and TMCGI. An entry with a `mod` and `class` and `"suspect": true` is a mod drawing past what the Bridge captures (submit model: the submit system; buffer model: the buffer source it was given) — **TMCGI never sees it**; a translator must take it over. Entries of mod `minecraft` are expected. A mod drawing with raw OpenGL/Vulkan outside Minecraft's render passes is not visible here at all.
+- `unhandled_calls`: submit methods TMCGI does not record, per entity or block entity type. Submit model only: a buffer-model Bridge has no submit calls, so this stays empty there; what it cannot capture shows in `direct_draws`.
 - `drew_nothing`: types whose drawing produced no record in some frame (may be harmless for one frame — e.g. a mob out of view; repeated counts matter).
 - `particles_dropped`: particles left out, by texture, particle type and reason: `texture_missing` (no such texture), `texture_not_ready` (could not be read for 2 s), `over_limit` (more quads than one frame carries), `drew_nothing` (a particle group that is not quads made no record).
 - `failures`: the first error of each kind (capture errors, vertex limits, a translator's `Surface` that could not be read: `translator_surface ...`, a texture name that does not exist: `translator_texture ...`).

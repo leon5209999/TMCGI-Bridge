@@ -4,14 +4,14 @@ Decide, for everything the target mod shows, whether it needs a translator at al
 
 ## Input
 
-- The target mod's jar (and its docs or wiki, if any).
-- A game with TMCGI Bridge, the TMCGI renderer and the target mod installed, in a world where the mod's content is present: spawn its entities, place its blocks and machines, run them, trigger its effects, fill its fluids, wait for its weather.
+- The Minecraft version(s) the translator is for, and the target mod's jar for each (and its docs or wiki, if any). Read [versions.md](../reference/versions.md) first.
+- For each version, a game with that version's TMCGI Bridge, the TMCGI renderer and the target mod installed, in a world where the mod's content is present: spawn its entities, place its blocks and machines, run them, trigger its effects, fill its fluids, wait for its weather.
 
 If you cannot run the game yourself, ask the user to set this world up and to run the commands below; tell them exactly what to spawn and where to stand.
 
 ## 1.0 Know what the Bridge already does
 
-Before you list, classify or estimate anything, read [capture.md](../reference/capture.md) and check its capture paths in the Bridge's source. The Bridge runs Minecraft's normal rendering code with a recording collector, so a mod's entities, block entities, held items (first person too), custom geometry, particles and blocks are usually captured without any translator. Most rows end as "no translation" or "adjust"; only content that leaves the capture paths needs translating.
+Before you list, classify or estimate anything, read [capture.md](../reference/capture.md) — the section for the capture model of each Minecraft version you work on — and check its capture paths in that Bridge's source. The Bridge runs Minecraft's normal rendering code with a recording collector (submit model) or recording buffers (buffer model), so a mod's entities, block entities, held items (first person too), custom geometry, particles and blocks are usually captured without any translator. Most rows end as "no translation" or "adjust"; only content that leaves the capture paths needs translating.
 
 Do not tell the user how hard an adaptation is until every row has been checked against the capture paths (1.2). An estimate made from the mod's feature list alone is wrong: it counts work the Bridge already does.
 
@@ -29,9 +29,9 @@ Do not list things that are not in the world: inventory screens, HUD, tooltips, 
 
 For each row, collect at least one piece of evidence (see [diagnostics.md](../reference/diagnostics.md)). Start with the source:
 
-0. **Trace the drawing code** to where it ends and match it against the capture paths ([capture.md](../reference/capture.md), "How to check a mod"): a `SubmitNodeCollector.submit*` call the Bridge records, `submitCustomGeometry`, the first-person hand renderer, or the mod's own pass/pipeline/GL (not captured). Write down the path for the row.
+0. **Trace the drawing code** to where it ends and match it against the capture paths of that Minecraft version ([capture.md](../reference/capture.md), "How to check a mod"). Submit model: a `SubmitNodeCollector.submit*` call the Bridge records, `submitCustomGeometry`, the first-person hand renderer, or the mod's own pass/pipeline/GL (not captured). Buffer model: a `VertexConsumer` from the given `MultiBufferSource` (captured), or `Tesselator` / `BufferUploader` / `RenderSystem` / GL (not captured). Write down the path for the row, per version: the same mod can draw differently in its builds for different Minecraft versions.
 
-1. **`/tmcgi missed 10`** while the mod's content is on screen. In `direct_draws`, an entry with `"suspect": true` and the mod's id or class means the mod draws past Minecraft's submit system: TMCGI never receives it. `drew_nothing` lists types whose drawing produced nothing. `unhandled_calls` lists submit calls TMCGI does not record.
+1. **`/tmcgi missed 10`** while the mod's content is on screen. In `direct_draws`, an entry with `"suspect": true` and the mod's id or class means the mod draws past what the Bridge captures (submit model: the submit system; buffer model: the buffer source): TMCGI never receives it. `drew_nothing` lists types whose drawing produced nothing. `unhandled_calls` lists submit calls TMCGI does not record.
 2. **`/tmcgi inspect`** with the crosshair on the thing: which class submitted it, with which render types and textures, whether TMCGI captured it or a translator claimed it, and how many records went to the renderer.
 3. **Look**: compare the renderer's picture with Minecraft's own. Minecraft draws the world itself only while the renderer is not connected, so compare with the same scene in a game without TMCGI Bridge (or screenshots/videos of the mod). Note what differs: missing, wrong colour, not glowing, wrong transparency, shadow where there should be none, broken animation, flicker.
 4. **Logs**: other translators' `[TMCGI API] event=claim` lines for this mod (someone may already handle it), and the mod's own warnings.

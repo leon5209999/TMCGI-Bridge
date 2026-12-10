@@ -29,21 +29,27 @@ A plain Fabric mod (Loom). Copy the shape of an example: https://github.com/leon
 
 ## 3.2 Build
 
-`gradle.properties` — use the Minecraft, Loader and Fabric API versions TMCGI Bridge is built for (see the Bridge's `gradle.properties`: https://github.com/leon5209999/TMCGI-Bridge/blob/main/gradle.properties).
+Build once per Minecraft version the translator supports ([versions.md](../reference/versions.md), "Building for several versions"). For each:
 
-`build.gradle` — compile against TMCGI Bridge and the target mod, bundle neither:
+`gradle.properties` — the Minecraft, Loader and Fabric API versions **that version's** TMCGI Bridge is built for (its `gradle.properties`: the main Bridge's, or the port's own under `versions/<minecraft>/`).
+
+`build.gradle` — compile against that version's TMCGI Bridge jar and the target mod's build for the same Minecraft version, bundle neither:
 
 ```groovy
 dependencies {
     minecraft "com.mojang:minecraft:${project.minecraft_version}"
+    // Versions obfuscated at run time (see versions.md, "Run-time names"): Mojang's names at compile time, remapped by Loom.
+    // mappings loom.officialMojangMappings()
     implementation "net.fabricmc:fabric-loader:${project.loader_version}"
     implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
     // Only the api package (dev.leon.tmcgiue.api) is used. Not bundled: TMCGI is optional at run time.
-    compileOnly files('libs/tmcgi-ue-bridge-<version>.jar')
+    compileOnly files('libs/tmcgi-ue-bridge-<version>.jar')   // the ports: tmcgi-ue-bridge-mc<minecraft>-<version>.jar
     // The target mod, compiled against but not bundled. Leave it out entirely if the mixins use @Pseudo string targets only.
     compileOnly files('libs/<target-mod>.jar')
 }
 ```
+
+Java: what that Bridge uses (its `build.gradle`, `options.release`). Code shared between versions must compile with the lowest.
 
 ## 3.3 `fabric.mod.json`
 
@@ -62,7 +68,7 @@ dependencies {
   "mixins": ["example_tmcgi.mixins.json"],
   "depends": {
     "fabricloader": ">=0.19.5",
-    "minecraft": "~26.3",
+    "minecraft": "~<minecraft version>",
     "fabric-api": "*"
   },
   "suggests": {
@@ -72,6 +78,7 @@ dependencies {
 }
 ```
 
+- `"minecraft"` — the version this build is for, as that Bridge's own `fabric.mod.json` writes it (`"~26.3"`, `"~1.20.1"`…), with the matching `fabricloader` minimum. One jar per Minecraft version; name it with the version (`example-tmcgi-mc<minecraft>-1.0.0.jar`).
 - `"environment": "client"` — translators are client only.
 - TMCGI (`tmcgi_ue_bridge`) and the target mod go in **`suggests`**, never `depends`.
 - The description states the required API version (hard rule 2).
@@ -109,6 +116,6 @@ Mixins run without TMCGI. Give them a small collector class that only touches Mi
 
 ## 3.6 Check before step 4
 
-- Builds.
-- Game starts with: translator only; translator + target mod; translator + TMCGI; all three. No crash, no `ClassNotFoundException`.
+- Builds, for every Minecraft version it supports.
+- In each of those games, the game starts with: translator only; translator + target mod; translator + TMCGI; all three. No crash, no `ClassNotFoundException`.
 - With all three, the log has your registration line and TMCGI's `[TMCGI API] event=registered translator=<your id> ...`, and `/tmcgi translators` lists it as `state=active`.

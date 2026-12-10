@@ -1,0 +1,52 @@
+accessWidener v2 named
+
+# 1.20.1 PORT: what 26.3 reads by reflection with Mojang names. On 1.20.1 the game runs with intermediary names, so reflection by those names finds nothing:
+# these are made accessible instead (Loom remaps this file, Fabric Loader applies it).
+
+# EntityCapture: model parts and their cubes
+accessible field net/minecraft/client/model/geom/ModelPart cubes Ljava/util/List;
+accessible field net/minecraft/client/model/geom/ModelPart children Ljava/util/Map;
+accessible field net/minecraft/client/model/geom/ModelPart$Cube polygons [Lnet/minecraft/client/model/geom/ModelPart$Polygon;
+
+# EntityCapture: a render type's name, texture and blending
+accessible field net/minecraft/client/renderer/RenderStateShard name Ljava/lang/String;
+accessible class net/minecraft/client/renderer/RenderType$CompositeRenderType
+accessible class net/minecraft/client/renderer/RenderType$CompositeState
+accessible class net/minecraft/client/renderer/RenderStateShard$EmptyTextureStateShard
+accessible class net/minecraft/client/renderer/RenderStateShard$TransparencyStateShard
+accessible field net/minecraft/client/renderer/RenderType$CompositeRenderType state Lnet/minecraft/client/renderer/RenderType$CompositeState;
+accessible field net/minecraft/client/renderer/RenderType$CompositeState textureState Lnet/minecraft/client/renderer/RenderStateShard$EmptyTextureStateShard;
+accessible field net/minecraft/client/renderer/RenderType$CompositeState transparencyState Lnet/minecraft/client/renderer/RenderStateShard$TransparencyStateShard;
+accessible method net/minecraft/client/renderer/RenderStateShard$EmptyTextureStateShard cutoutTexture ()Ljava/util/Optional;
+
+# EntityCapture: what wraps a model's VertexConsumer (a sprite of an atlas, the enchantment glint over it)
+accessible field net/minecraft/client/renderer/SpriteCoordinateExpander delegate Lcom/mojang/blaze3d/vertex/VertexConsumer;
+accessible field net/minecraft/client/renderer/SpriteCoordinateExpander sprite Lnet/minecraft/client/renderer/texture/TextureAtlasSprite;
+accessible class com/mojang/blaze3d/vertex/VertexMultiConsumer$Double
+accessible field com/mojang/blaze3d/vertex/VertexMultiConsumer$Double first Lcom/mojang/blaze3d/vertex/VertexConsumer;
+accessible field com/mojang/blaze3d/vertex/VertexMultiConsumer$Double second Lcom/mojang/blaze3d/vertex/VertexConsumer;
+
+# EntityCapture: textures made at run time (skins: the file HttpTexture keeps; mods' SimpleTextures: their image)
+accessible field net/minecraft/client/renderer/texture/TextureManager byPath Ljava/util/Map;
+accessible field net/minecraft/client/renderer/texture/HttpTexture file Ljava/io/File;
+accessible class net/minecraft/client/renderer/texture/SimpleTexture$TextureImage
+accessible method net/minecraft/client/renderer/texture/SimpleTexture getTextureImage (Lnet/minecraft/server/packs/resources/ResourceManager;)Lnet/minecraft/client/renderer/texture/SimpleTexture$TextureImage;
+
+# EntityCapture, ParticleCapture: the pixels of sprites and atlases
+accessible field net/minecraft/client/renderer/texture/SpriteContents originalImage Lcom/mojang/blaze3d/platform/NativeImage;
+accessible field net/minecraft/client/renderer/texture/TextureAtlas sprites Ljava/util/List;
+accessible field net/minecraft/client/renderer/texture/TextureAtlas texturesByName Ljava/util/Map;
+accessible field net/minecraft/client/renderer/texture/TextureAtlas width I
+accessible field net/minecraft/client/renderer/texture/TextureAtlas height I
+
+# ParticleCapture: the particles by render type (26.3: ParticlesRenderState)
+accessible field net/minecraft/client/particle/ParticleEngine particles Ljava/util/Map;
+
+# EntityCapture: the colours of tinted item quads (26.3 hands them to submitItem)
+accessible field net/minecraft/client/Minecraft itemColors Lnet/minecraft/client/color/item/ItemColors;
+
+# BlockExport.hasTint: whether a block has a colour provider at all (asking one without a level gives -1 for sugar cane and water)
+accessible field net/minecraft/client/color/block/BlockColors blockColors Lnet/minecraft/core/IdMapper;
+
+# TmcgiUeBridgeClient.partialTick: the partial tick the game draws with while paused (getFrameTime keeps running then)
+accessible field net/minecraft/client/Minecraft pausePartialTick F

@@ -40,8 +40,7 @@ final class TmcgiTerrainScreen extends OptionsSubScreen {
         list.addHeader(TmcgiSettingsScreen.t("header.farTerrain"));
         // Which far terrain: the renderer is restarted for a change (when the TMCGI page is left, as for the other render settings), and the page is made again
         // at once, so that the options of TMCGI's own come and go with it.
-        CycleButton<Integer> mode = CycleButton.<Integer>builder(v -> TmcgiSettingsScreen.t(TmcgiSettings.FAR_MODE_NAMES[v]), TmcgiSettings.farMode)
-            .withValues(List.of(TmcgiSettings.FAR_MODE_OFF, TmcgiSettings.FAR_MODE_DH, TmcgiSettings.FAR_MODE_TMCGI))
+        CycleButton<Integer> mode = CycleButtons.<Integer>of(v -> TmcgiSettingsScreen.t(TmcgiSettings.FAR_MODE_NAMES[v]), List.of(TmcgiSettings.FAR_MODE_OFF, TmcgiSettings.FAR_MODE_DH, TmcgiSettings.FAR_MODE_TMCGI), TmcgiSettings.farMode)
             .create(0, 0, 310, 20, TmcgiSettingsScreen.t("option.farMode"), (button, value) -> {
                 TmcgiSettings.farMode = value;
                 TmcgiSettings.changed();

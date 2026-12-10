@@ -1,6 +1,6 @@
 # Step 4 — Implement
 
-Implement the triage table one row at a time, highest priority first. After each row, build, run, and check that row (step 5's per-row checks) before starting the next. Exact signatures are in the Javadoc of the API package: https://github.com/leon5209999/TMCGI-Bridge/tree/main/src/main/java/dev/leon/tmcgiue/api — usage, cost and limits per primitive are in [api-guide.md](../reference/api-guide.md).
+Implement the triage table one row at a time, highest priority first. After each row, build, run, and check that row (step 5's per-row checks) before starting the next. Exact signatures are in the Javadoc of the API package: https://github.com/leon5209999/TMCGI-Bridge/tree/main/common/src/main/java/dev/leon/tmcgiue/api — usage, cost and limits per primitive are in [api-guide.md](../reference/api-guide.md).
 
 ## 4.1 By verdict
 

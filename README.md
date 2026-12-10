@@ -8,9 +8,12 @@ This repository holds:
 
 | Path | What |
 |---|---|
-| `src/` | The Bridge mod, including the translator API (`dev.leon.tmcgiue.api`) |
+| `src/` | The main Bridge: the mod for the newest Minecraft it supports (now 26.3) |
+| `common/` | Code shared by every Bridge: the translator API (`dev.leon.tmcgiue.api`) and the version-free core (`dev.leon.tmcgiue.core`: protocol, connection, stores) |
+| `versions/<minecraft>/` | Ports of the Bridge to other Minecraft versions, each with its `PORT-STATUS.md`. Now: `versions/1.20.1/`, a **preview** for testers, not an official release |
 | `examples/` | Example translators: `litematica-tmcgi`, `geckolib-tmcgi`, `lamp-housing-test` (an API test suite), `manpads-tmcgi` (realistic Niagara missile smoke trails, API v3), `cape-cloth-tmcgi` (players' capes as simulated cloth, API v3) |
-| `skills/tmcgi-translator/` | An AI skill for writing translators (skill v3, for TMCGI API v3), packed as a zip with each release |
+| `skills/tmcgi-translator/` | An AI skill for writing translators (skill v3, for TMCGI API v3, every Minecraft version the Bridge is made for), packed as a zip with each release |
+| `skills/tmcgi-porting/` | An AI skill for porting the Bridge to another Minecraft version and deciding whether a port may be released |
 | `tools/package-skill.sh` | Packs the skill into `dist/tmcgi-translator-skill-vN.zip` |
 
 The TMCGI renderer itself is not part of this repository; see [RENDERER-NOTICE.md](RENDERER-NOTICE.md).
@@ -59,7 +62,7 @@ The translator skill (`skills/tmcgi-translator`) is a step-by-step guide written
 - The TMCGI Bridge jar, to compile against (put it in the translator's `libs/`, as the [examples](examples) do).
 - Java 25 and Gradle 9, or let the agent set up the build.
 - A game instance with Fabric, TMCGI (Bridge and renderer), the target mod and, later, the translator. The AI will ask you to run commands in game and to look at things it cannot see; give it the game's `logs/latest.log` and the JSON files in `<game dir>/tmcgi/` when it asks.
-- Internet access to this repository helps: the skill links to the API's Javadoc and the examples here. Without it, give the AI this repository's `src/main/java/dev/leon/tmcgiue/api` folder and `examples/` too.
+- Internet access to this repository helps: the skill links to the API's Javadoc and the examples here. Without it, give the AI this repository's `common/src/main/java/dev/leon/tmcgiue/api` folder and `examples/` too.
 
 **4. Ask.** For example:
 
@@ -77,14 +80,15 @@ If the AI concludes that the API lacks something a mod needs, please open an [is
 
 ### Writing a translator by hand
 
-Start with the API's Javadoc ([`src/main/java/dev/leon/tmcgiue/api`](src/main/java/dev/leon/tmcgiue/api)), the [examples](examples) and the design and conventions in [`skills/tmcgi-translator/reference/design.md`](skills/tmcgi-translator/reference/design.md). The skill's steps read well as a checklist for people too.
+Start with the API's Javadoc ([`common/src/main/java/dev/leon/tmcgiue/api`](common/src/main/java/dev/leon/tmcgiue/api)), the [examples](examples) and the design and conventions in [`skills/tmcgi-translator/reference/design.md`](skills/tmcgi-translator/reference/design.md). The skill's steps read well as a checklist for people too.
 
 ## Versions
 
 - **API**: v1, v2, v3, … The public API stays backward compatible. A translator declares the API range it works with (`"v3+"` or `"v1-v3"`) and is active when that range overlaps the Bridge's.
-- **Bridge and renderer**: x.x.x. A Bridge works with the renderer of the same version; they check each other when they connect.
+- **Bridge and renderer**: x.x.x. A Bridge works with the renderer of the same version; they check each other when they connect. A fix release of the Bridge alone keeps that version and changes only its label.
+- **`main`** is always the Bridge for the newest Minecraft it supports, and may move to a newer Minecraft at any time. Older Bridges are kept as [Releases](https://github.com/leon5209999/TMCGI-Bridge/releases).
 
-This version: Bridge 0.3.0 (`Beta0.3.0`), API v3, for Minecraft 26.3. API v3 adds glass for models, rig layers and captured parts (`Material.GLASS`, `CapturedPart.glass`), cloth simulated by the renderer (`Cloth`, `ClothMesh`: capes, flags, curtains), downloaded textures in `Translator.texture`, and for effects a culling reach, a realistic smoke flipbook and soft edges. API v2 added particle effects (`Effect`), dynamic textures (`DynamicTexture`) and screen buffers (`ScreenBuffer`). Translators written for v1 and v2 keep working.
+This version: Bridge `Beta0.3.0-patch2` (Bridge version 0.3.0, for the renderer 0.3.0), API v3, for Minecraft 26.3. The 1.20.1 port has the same version and API and is a preview (see `versions/1.20.1/PORT-STATUS.md`). API v3 adds glass for models, rig layers and captured parts (`Material.GLASS`, `CapturedPart.glass`), cloth simulated by the renderer (`Cloth`, `ClothMesh`: capes, flags, curtains), downloaded textures in `Translator.texture`, and for effects a culling reach, a realistic smoke flipbook and soft edges. API v2 added particle effects (`Effect`), dynamic textures (`DynamicTexture`) and screen buffers (`ScreenBuffer`). Translators written for v1 and v2 keep working.
 
 ## Building
 
@@ -94,7 +98,7 @@ Requires Java 25 and Gradle 9.
 gradle build
 ```
 
-The mod jar is written to `build/libs/`. `gradle check` also runs the API tests that need no game (`src/housingCheck`).
+The mod jar is written to `build/libs/`. `gradle check` also runs the API tests that need no game (`src/housingCheck`). A port is built in its own folder (`cd versions/1.20.1 && gradle build`, Java 17 or newer for the game); its jar names the Minecraft version (`tmcgi-ue-bridge-mc1.20.1-…`).
 
 To build an example, put the Bridge jar (and, for `geckolib-tmcgi`, the GeckoLib jar) in the example's `libs/` folder and run `gradle build` in the example's folder. See each example's README.
 
@@ -121,9 +125,12 @@ TMCGI Bridge 是一个 Fabric 模组，负责把 Minecraft 连接到 TMCGI 渲�
 
 | 路径 | 内容 |
 |---|---|
-| `src/` | Bridge 模组本体，包括翻译器 API（`dev.leon.tmcgiue.api`） |
+| `src/` | 主 Bridge：针对它支持的最新 Minecraft（目前是 26.3）的模组 |
+| `common/` | 所有 Bridge 共用的代码：翻译器 API（`dev.leon.tmcgiue.api`）和与版本无关的核心（`dev.leon.tmcgiue.core`：协议、连接、存储） |
+| `versions/<minecraft>/` | Bridge 到其他 Minecraft 版本的移植版，各带 `PORT-STATUS.md`。目前：`versions/1.20.1/`，给测试者的**预览版**，不是正式发布 |
 | `examples/` | 示例翻译器：`litematica-tmcgi`、`geckolib-tmcgi`、`lamp-housing-test`（API 测试套件）、`manpads-tmcgi`（导弹的写实 Niagara 尾烟，API v3）、`cape-cloth-tmcgi`（玩家披风的布料模拟，API v3） |
-| `skills/tmcgi-translator/` | 用于编写翻译器的 AI Skill（Skill v3，针对 TMCGI API v3），每次发布时打包成 zip |
+| `skills/tmcgi-translator/` | 用于编写翻译器的 AI Skill（Skill v3，针对 TMCGI API v3，适用于 Bridge 支持的每个 Minecraft 版本），每次发布时打包成 zip |
+| `skills/tmcgi-porting/` | 用于把 Bridge 移植到其他 Minecraft 版本、并判断移植版能否发布的 AI Skill |
 | `tools/package-skill.sh` | 把 Skill 打包为 `dist/tmcgi-translator-skill-vN.zip` |
 
 TMCGI 渲染器本身不在本仓库中，见 [RENDERER-NOTICE.md](RENDERER-NOTICE.md)。
@@ -172,7 +179,7 @@ TMCGI 渲染器本身不在本仓库中，见 [RENDERER-NOTICE.md](RENDERER-NOTI
 - TMCGI Bridge 的 jar，用来编译（放进翻译器的 `libs/`，和[示例](examples)一样）。
 - Java 25 和 Gradle 9，或者让 AI 自己配置编译环境。
 - 一个装好 Fabric、TMCGI（Bridge 和渲染器）、目标模组、之后再加上翻译器的游戏。AI 会请你在游戏里运行命令，并替它看它看不到的画面；它需要时，把游戏的 `logs/latest.log` 和 `<游戏目录>/tmcgi/` 里的 JSON 文件给它。
-- 最好让 AI 能访问本仓库：Skill 里链接了这里的 API Javadoc 和示例。如果不能联网，把本仓库的 `src/main/java/dev/leon/tmcgiue/api` 文件夹和 `examples/` 也一起给它。
+- 最好让 AI 能访问本仓库：Skill 里链接了这里的 API Javadoc 和示例。如果不能联网，把本仓库的 `common/src/main/java/dev/leon/tmcgiue/api` 文件夹和 `examples/` 也一起给它。
 
 **4. 提出需求。** 例如：
 
@@ -190,14 +197,15 @@ TMCGI 渲染器本身不在本仓库中，见 [RENDERER-NOTICE.md](RENDERER-NOTI
 
 #### 手动编写翻译器
 
-从 API 的 Javadoc（[`src/main/java/dev/leon/tmcgiue/api`](src/main/java/dev/leon/tmcgiue/api)）、[示例](examples)和 [`skills/tmcgi-translator/reference/design.md`](skills/tmcgi-translator/reference/design.md) 里的设计与规范看起。Skill 的各个步骤也很适合人当作检查清单来用。
+从 API 的 Javadoc（[`common/src/main/java/dev/leon/tmcgiue/api`](common/src/main/java/dev/leon/tmcgiue/api)）、[示例](examples)和 [`skills/tmcgi-translator/reference/design.md`](skills/tmcgi-translator/reference/design.md) 里的设计与规范看起。Skill 的各个步骤也很适合人当作检查清单来用。
 
 ### 版本
 
 - **API**：v1、v2、v3……公开 API 保持向下兼容。翻译器声明自己支持的 API 范围（`"v3+"` 或 `"v1-v3"`），与 Bridge 提供的范围有交集时才会启用。
-- **Bridge 和渲染器**：x.x.x 格式。Bridge 只与同版本的渲染器配合使用，两者连接时会互相检查。
+- **Bridge 和渲染器**：x.x.x 格式。Bridge 只与同版本的渲染器配合使用，两者连接时会互相检查。只修 Bridge 的版本保持这个版本号，只改发布标签。
+- **`main`** 永远是针对最新 Minecraft 的 Bridge，随时可能换成更新的 Minecraft。旧版 Bridge 保留在 [Releases](https://github.com/leon5209999/TMCGI-Bridge/releases)。
 
-当前版本：Bridge 0.3.0（`Beta0.3.0`），API v3，适用于 Minecraft 26.3。API v3 新增模型、骨骼图层和捕获部件的玻璃材质（`Material.GLASS`、`CapturedPart.glass`），由渲染器模拟的布料（`Cloth`、`ClothMesh`：披风、旗帜、窗帘），`Translator.texture` 支持下载的贴图，以及特效的剔除范围、写实烟雾序列帧和软边。API v2 新增了粒子特效（`Effect`）、动态纹理（`DynamicTexture`）和屏幕缓冲（`ScreenBuffer`）。为 v1、v2 写的翻译器照常可用。
+当前版本：Bridge `Beta0.3.0-patch2`（Bridge 版本 0.3.0，配渲染器 0.3.0），API v3，适用于 Minecraft 26.3。1.20.1 移植版的版本和 API 相同，是预览版（见 `versions/1.20.1/PORT-STATUS.md`）。API v3 新增模型、骨骼图层和捕获部件的玻璃材质（`Material.GLASS`、`CapturedPart.glass`），由渲染器模拟的布料（`Cloth`、`ClothMesh`：披风、旗帜、窗帘），`Translator.texture` 支持下载的贴图，以及特效的剔除范围、写实烟雾序列帧和软边。API v2 新增了粒子特效（`Effect`）、动态纹理（`DynamicTexture`）和屏幕缓冲（`ScreenBuffer`）。为 v1、v2 写的翻译器照常可用。
 
 ### 编译
 
@@ -207,7 +215,7 @@ TMCGI 渲染器本身不在本仓库中，见 [RENDERER-NOTICE.md](RENDERER-NOTI
 gradle build
 ```
 
-模组 jar 生成在 `build/libs/`。`gradle check` 还会运行不需要启动游戏的 API 测试（`src/housingCheck`）。
+模组 jar 生成在 `build/libs/`。`gradle check` 还会运行不需要启动游戏的 API 测试（`src/housingCheck`）。移植版在各自的文件夹里编译（`cd versions/1.20.1 && gradle build`，游戏需要 Java 17 或更新），jar 名里带 Minecraft 版本（`tmcgi-ue-bridge-mc1.20.1-…`）。
 
 编译示例时，把 Bridge 的 jar（`geckolib-tmcgi` 还需要 GeckoLib 的 jar）放进该示例的 `libs/` 文件夹，然后在示例文件夹里运行 `gradle build`。详见各示例的 README。
 

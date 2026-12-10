@@ -4,7 +4,7 @@ Written for **TMCGI API v3** (skill version v3).
 
 Every primitive of `dev.leon.tmcgiue.api` (API v1 to v3; the v2 and v3 ones are marked): when to use it, what it costs, its limits, a minimal snippet. Exact signatures and full contracts are in the Javadoc of each file (linked). All objects are made from the `Translator` you get at registration.
 
-Source: https://github.com/leon5209999/TMCGI-Bridge/tree/main/src/main/java/dev/leon/tmcgiue/api
+Source: https://github.com/leon5209999/TMCGI-Bridge/tree/main/common/src/main/java/dev/leon/tmcgiue/api
 
 General rules:
 - All methods may be called from any thread unless noted; changes show from the next frame. Exception: `Translator.texture(String)` on the client's render thread.
@@ -15,21 +15,21 @@ General rules:
 ---
 
 ## Registration — `TmcgiTranslator`, `TmcgiRegistrar`, `Translator`
-[TmcgiTranslator.java](https://github.com/leon5209999/TMCGI-Bridge/blob/main/src/main/java/dev/leon/tmcgiue/api/TmcgiTranslator.java) · [TmcgiRegistrar.java](https://github.com/leon5209999/TMCGI-Bridge/blob/main/src/main/java/dev/leon/tmcgiue/api/TmcgiRegistrar.java) · [Translator.java](https://github.com/leon5209999/TMCGI-Bridge/blob/main/src/main/java/dev/leon/tmcgiue/api/Translator.java) · [TmcgiApi.java](https://github.com/leon5209999/TMCGI-Bridge/blob/main/src/main/java/dev/leon/tmcgiue/api/TmcgiApi.java)
+[TmcgiTranslator.java](https://github.com/leon5209999/TMCGI-Bridge/blob/main/common/src/main/java/dev/leon/tmcgiue/api/TmcgiTranslator.java) · [TmcgiRegistrar.java](https://github.com/leon5209999/TMCGI-Bridge/blob/main/common/src/main/java/dev/leon/tmcgiue/api/TmcgiRegistrar.java) · [Translator.java](https://github.com/leon5209999/TMCGI-Bridge/blob/main/common/src/main/java/dev/leon/tmcgiue/api/Translator.java) · [TmcgiApi.java](https://github.com/leon5209999/TMCGI-Bridge/blob/main/common/src/main/java/dev/leon/tmcgiue/api/TmcgiApi.java)
 
 ```java
 Translator t = registrar.translator("example_tmcgi:example", "v3+").targets("example").priority(0);
 ```
-[ApiRange.java](https://github.com/leon5209999/TMCGI-Bridge/blob/main/src/main/java/dev/leon/tmcgiue/api/ApiRange.java)
+[ApiRange.java](https://github.com/leon5209999/TMCGI-Bridge/blob/main/common/src/main/java/dev/leon/tmcgiue/api/ApiRange.java)
 - Entry point `"tmcgi"` in `fabric.mod.json`, type `TmcgiTranslator`; called once on the client thread after all mods started.
-- API range (`ApiRange`): `"vN+"` (vN and later) or `"vN-vM"`. **New translators declare `"v3+"`**; the v2 and v3 primitives below exist only from their version (calling one on an older TMCGI throws `LinkageError`). When it does not overlap the running TMCGI's `supportedApi()` the translator is registered but inactive (logged; state `inactive` or `outdated`). `translator(id, int)` is the same as `"vN+"`.
+- API range (`ApiRange`): `"vN+"` (vN and later) or `"vN-vM"`. **New translators declare `"v3+"`**; the v2 and v3 primitives below exist only from their version (calling one on an older TMCGI throws `LinkageError`). When it does not overlap the running TMCGI's `supportedApi()` the translator is registered but inactive (logged, a yellow chat line once per game start, state `inactive` or `outdated`). `translator(id, int)` is the same as `"vN+"`.
 - `targets(...)`: informational (settings page, inspect).
 - `active()`, `rendererShowing()`, `owns()`, `claimant()`: state queries for deciding whether to skip the target mod's drawing.
 - `onFrame(Runnable)`: per-frame work on the render thread; its time is the translator's `frame_ms`. Above about 2 ms on average TMCGI logs `event=slow`.
 - `reportError(Throwable)`: pause after a caught error (10 s, doubling, max 5 min).
 
 ## Claims — `disableChannel`, `claimMod`, `claim`, `claimRenderType`
-[Channel.java](https://github.com/leon5209999/TMCGI-Bridge/blob/main/src/main/java/dev/leon/tmcgiue/api/Channel.java)
+[Channel.java](https://github.com/leon5209999/TMCGI-Bridge/blob/main/common/src/main/java/dev/leon/tmcgiue/api/Channel.java)
 
 ```java
 t.claim(Channel.ENTITIES, "example:golem");                  // one entity type
@@ -42,7 +42,7 @@ t.claimRenderType("example_hologram");                       // a render type, e
 - **Limits**: a claimed particle type is not created at all (claim particles only if you replace them completely). `claimRenderType` also skips vanilla content drawn with that render type. Conflicts are resolved by priority.
 
 ## Part and particle hooks — `hookParts`, `hookParticles`
-[PartHook.java](https://github.com/leon5209999/TMCGI-Bridge/blob/main/src/main/java/dev/leon/tmcgiue/api/PartHook.java) · [CapturedPart.java](https://github.com/leon5209999/TMCGI-Bridge/blob/main/src/main/java/dev/leon/tmcgiue/api/CapturedPart.java) · [ParticleHook.java](https://github.com/leon5209999/TMCGI-Bridge/blob/main/src/main/java/dev/leon/tmcgiue/api/ParticleHook.java) · [CapturedParticle.java](https://github.com/leon5209999/TMCGI-Bridge/blob/main/src/main/java/dev/leon/tmcgiue/api/CapturedParticle.java)
+[PartHook.java](https://github.com/leon5209999/TMCGI-Bridge/blob/main/common/src/main/java/dev/leon/tmcgiue/api/PartHook.java) · [CapturedPart.java](https://github.com/leon5209999/TMCGI-Bridge/blob/main/common/src/main/java/dev/leon/tmcgiue/api/CapturedPart.java) · [ParticleHook.java](https://github.com/leon5209999/TMCGI-Bridge/blob/main/common/src/main/java/dev/leon/tmcgiue/api/ParticleHook.java) · [CapturedParticle.java](https://github.com/leon5209999/TMCGI-Bridge/blob/main/common/src/main/java/dev/leon/tmcgiue/api/CapturedParticle.java)
 
 ```java
 t.hookParts(Channel.ENTITIES, part -> {
@@ -55,7 +55,7 @@ t.hookParticles(p -> p.emissive(true), "example:spark");
 - **Cost**: render thread, many calls per frame. No allocation, no lookups that scan. The objects are reused: do not keep them.
 
 ## Visibility — `entityVisibility`, `blockEntityVisibility`
-[Visibility.java](https://github.com/leon5209999/TMCGI-Bridge/blob/main/src/main/java/dev/leon/tmcgiue/api/Visibility.java)
+[Visibility.java](https://github.com/leon5209999/TMCGI-Bridge/blob/main/common/src/main/java/dev/leon/tmcgiue/api/Visibility.java)
 
 ```java
 t.entityVisibility(entity.getId(), Visibility.HIDDEN_IN_RENDERER);
@@ -63,7 +63,7 @@ t.entityVisibility(entity.getId(), Visibility.HIDDEN_IN_RENDERER);
 - `SHOWN` (reset), `HIDDEN_IN_RENDERER`, `HIDDEN_IN_MINECRAFT`, `HIDDEN`. One thing at a time; kept until changed or the thing is gone.
 
 ## Block and fluid looks — `blockLook`, `fluidLook`, `blockLightColor`
-[BlockLook.java](https://github.com/leon5209999/TMCGI-Bridge/blob/main/src/main/java/dev/leon/tmcgiue/api/BlockLook.java) · [FluidLook.java](https://github.com/leon5209999/TMCGI-Bridge/blob/main/src/main/java/dev/leon/tmcgiue/api/FluidLook.java)
+[BlockLook.java](https://github.com/leon5209999/TMCGI-Bridge/blob/main/common/src/main/java/dev/leon/tmcgiue/api/BlockLook.java) · [FluidLook.java](https://github.com/leon5209999/TMCGI-Bridge/blob/main/common/src/main/java/dev/leon/tmcgiue/api/FluidLook.java)
 
 ```java
 t.blockLook("#example:crystals", BlockLook.glass().glow(6));
@@ -76,7 +76,7 @@ t.blockLightColor("example:pylon", 0x40A0FF);
 - Ids or tags (`#namespace:path`); an id wins over a tag; highest priority wins between translators. `null` releases.
 
 ## Textures — `texture(String)`, `texture(String key, Surface)`
-[Surface.java](https://github.com/leon5209999/TMCGI-Bridge/blob/main/src/main/java/dev/leon/tmcgiue/api/Surface.java)
+[Surface.java](https://github.com/leon5209999/TMCGI-Bridge/blob/main/common/src/main/java/dev/leon/tmcgiue/api/Surface.java)
 
 ```java
 int stone = t.texture("minecraft:block/stone");                    // block atlas sprite (render thread)
@@ -90,7 +90,7 @@ int metal = t.texture("golem_metal", Surface.of("example:textures/entity/golem.p
 - **Limits**: images are scaled down to at most 1024 px per side; a `Surface` whose base is an animated strip does not animate; a missing image → `event=surface_failed` and `/tmcgi missed` failure.
 
 ## Models — `model`, `Mesh`, `Material`
-[Model.java](https://github.com/leon5209999/TMCGI-Bridge/blob/main/src/main/java/dev/leon/tmcgiue/api/Model.java) · [Mesh.java](https://github.com/leon5209999/TMCGI-Bridge/blob/main/src/main/java/dev/leon/tmcgiue/api/Mesh.java) · [Material.java](https://github.com/leon5209999/TMCGI-Bridge/blob/main/src/main/java/dev/leon/tmcgiue/api/Material.java)
+[Model.java](https://github.com/leon5209999/TMCGI-Bridge/blob/main/common/src/main/java/dev/leon/tmcgiue/api/Model.java) · [Mesh.java](https://github.com/leon5209999/TMCGI-Bridge/blob/main/common/src/main/java/dev/leon/tmcgiue/api/Mesh.java) · [Material.java](https://github.com/leon5209999/TMCGI-Bridge/blob/main/common/src/main/java/dev/leon/tmcgiue/api/Material.java)
 
 ```java
 Mesh mesh = new Mesh()
@@ -105,7 +105,7 @@ Model m = t.model("pylon/" + id).mesh(mesh).at(x, y, z).material(Material.OPAQUE
 - **Cost**: the renderer makes one component per texture of a model's mesh (split above 16384 quads). Changing the mesh re-sends all of it. Keep textures per model few, merge nearby things into one model (a 16³ section is a good unit), hide far ones. At most 65536 models per translator.
 
 ## Rigs — `rig`, `rigInstance`
-[Rig.java](https://github.com/leon5209999/TMCGI-Bridge/blob/main/src/main/java/dev/leon/tmcgiue/api/Rig.java) · [RigInstance.java](https://github.com/leon5209999/TMCGI-Bridge/blob/main/src/main/java/dev/leon/tmcgiue/api/RigInstance.java)
+[Rig.java](https://github.com/leon5209999/TMCGI-Bridge/blob/main/common/src/main/java/dev/leon/tmcgiue/api/Rig.java) · [RigInstance.java](https://github.com/leon5209999/TMCGI-Bridge/blob/main/common/src/main/java/dev/leon/tmcgiue/api/RigInstance.java)
 
 ```java
 Rig rig = t.rig("golem");
@@ -123,7 +123,7 @@ g.pose(head, 0, 0, 0, pitch, yaw, 0, 1, 1, 1).commit();
 - `Model.attachToRig(instance, socketOrBone, matrix)` hangs a model on a bone (held items); `Rig.socket` names attachment points.
 
 ## Lights — `light`
-[Light.java](https://github.com/leon5209999/TMCGI-Bridge/blob/main/src/main/java/dev/leon/tmcgiue/api/Light.java)
+[Light.java](https://github.com/leon5209999/TMCGI-Bridge/blob/main/common/src/main/java/dev/leon/tmcgiue/api/Light.java)
 
 ```java
 t.light("pylon/" + id).kind(Light.Kind.POINT).color(0x40A0FF).brightness(1).radius(12)
@@ -135,7 +135,7 @@ t.light("pylon/" + id).kind(Light.Kind.POINT).color(0x40A0FF).brightness(1).radi
 - **Cost**: shadows are expensive (default off; without shadows light passes through walls within the radius). At most 64 lights per translator are shown, nearest first.
 
 ## Weather — `weather`, `lightning`
-[WeatherProvider.java](https://github.com/leon5209999/TMCGI-Bridge/blob/main/src/main/java/dev/leon/tmcgiue/api/WeatherProvider.java) · [Weather.java](https://github.com/leon5209999/TMCGI-Bridge/blob/main/src/main/java/dev/leon/tmcgiue/api/Weather.java)
+[WeatherProvider.java](https://github.com/leon5209999/TMCGI-Bridge/blob/main/common/src/main/java/dev/leon/tmcgiue/api/WeatherProvider.java) · [Weather.java](https://github.com/leon5209999/TMCGI-Bridge/blob/main/common/src/main/java/dev/leon/tmcgiue/api/Weather.java)
 
 ```java
 t.weather((x, y, z, dimension, biome, out) -> {
@@ -148,14 +148,14 @@ t.lightning(x, y, z);
 - `lightning` is light only: no bolt entity, **no sound** — play the thunder in Minecraft yourself.
 
 ## Extra views — `view`, `ViewFilter`
-[View.java](https://github.com/leon5209999/TMCGI-Bridge/blob/main/src/main/java/dev/leon/tmcgiue/api/View.java) · [ViewFilter.java](https://github.com/leon5209999/TMCGI-Bridge/blob/main/src/main/java/dev/leon/tmcgiue/api/ViewFilter.java)
+[View.java](https://github.com/leon5209999/TMCGI-Bridge/blob/main/common/src/main/java/dev/leon/tmcgiue/api/View.java) · [ViewFilter.java](https://github.com/leon5209999/TMCGI-Bridge/blob/main/common/src/main/java/dev/leon/tmcgiue/api/ViewFilter.java)
 
 ```java
 View cam = t.view("camera/" + id).size(256, 256).rate(10).fov(70)
     .camera(x, y, z, yaw, pitch, 0)
     .feature("LumenReflections", false).feature("VolumetricFog", false)
     .filter(ViewFilter.hide().entity(player.getId()));
-Identifier tex = Identifier.parse(cam.textureId());   // draw it with Minecraft's own rendering
+Identifier tex = Identifier.parse(cam.textureId());   // draw it with Minecraft's own rendering (or ResourceLocation, whichever your Minecraft has)
 ```
 - The renderer draws the world from another camera into a texture Minecraft can draw (screens, mirrors, portals, maps).
 - **Cost**: each update is about one more rendering of the main picture (Lumen included) plus a copy back a frame later. Keep it small (256–512 px), around 10 updates per second, `paused(true)` while unseen, `remove()` when done, switch off features it does not need.
@@ -164,7 +164,7 @@ Identifier tex = Identifier.parse(cam.textureId());   // draw it with Minecraft'
 - Screen buffers (v2, below) are views without a camera of their own: they share the views' limits and count as `views` in `/tmcgi translators`.
 
 ## Particle effects — `effect` (API v2)
-[Effect.java](https://github.com/leon5209999/TMCGI-Bridge/blob/main/src/main/java/dev/leon/tmcgiue/api/Effect.java)
+[Effect.java](https://github.com/leon5209999/TMCGI-Bridge/blob/main/common/src/main/java/dev/leon/tmcgiue/api/Effect.java)
 
 ```java
 Effect torch = t.effect("torch/" + id).at(x, y, z);            // or attachToEntity / attachToModel / attachToRig
@@ -183,7 +183,7 @@ torch.light(1, 0.65f, 0.35f, 1, 10).lightFlicker(0.7f);
 - **Rule 5**: when the renderer is not showing, effects are not drawn: Minecraft draws the mod's own particles then. Cancel the mod's particles only while `rendererShowing()`.
 
 ## Cloth — `cloth`, `Cloth`, `ClothMesh` (API v3)
-[Cloth.java](https://github.com/leon5209999/TMCGI-Bridge/blob/main/src/main/java/dev/leon/tmcgiue/api/Cloth.java) · [ClothMesh.java](https://github.com/leon5209999/TMCGI-Bridge/blob/main/src/main/java/dev/leon/tmcgiue/api/ClothMesh.java)
+[Cloth.java](https://github.com/leon5209999/TMCGI-Bridge/blob/main/common/src/main/java/dev/leon/tmcgiue/api/Cloth.java) · [ClothMesh.java](https://github.com/leon5209999/TMCGI-Bridge/blob/main/common/src/main/java/dev/leon/tmcgiue/api/ClothMesh.java)
 
 ```java
 ClothMesh mesh = ClothMesh.grid(10/16f, 1, 10, 16, u0, v0, u1, v1).pinAbove(0);   // a sheet hanging from its top edge, front +z
@@ -201,7 +201,7 @@ Cloth cape = t.cloth("cape/" + id).mesh(mesh).texture(t.texture(capeTexture)).fa
 - Example: `examples/cape-cloth-tmcgi` (players' capes); its section in examples.md lists the pitfalls met and their fixes.
 
 ## Dynamic textures — `dynamicTexture` (API v2)
-[DynamicTexture.java](https://github.com/leon5209999/TMCGI-Bridge/blob/main/src/main/java/dev/leon/tmcgiue/api/DynamicTexture.java)
+[DynamicTexture.java](https://github.com/leon5209999/TMCGI-Bridge/blob/main/common/src/main/java/dev/leon/tmcgiue/api/DynamicTexture.java)
 
 ```java
 DynamicTexture screen = t.dynamicTexture("monitor/" + id, 192, 144);
@@ -215,13 +215,13 @@ screen.fill(0, 0, 192, 16, 0xFF203040).pixels(x0, y0, w, h, argb, offset, stride
 - The same key and size return the same texture; another size starts it anew under the same id. `remove()` frees it; the id stays the key's.
 
 ## Screen buffers — `screenBuffer` (API v2)
-[ScreenBuffer.java](https://github.com/leon5209999/TMCGI-Bridge/blob/main/src/main/java/dev/leon/tmcgiue/api/ScreenBuffer.java)
+[ScreenBuffer.java](https://github.com/leon5209999/TMCGI-Bridge/blob/main/common/src/main/java/dev/leon/tmcgiue/api/ScreenBuffer.java)
 
 ```java
 ScreenBuffer heat = t.screenBuffer("thermal", ScreenBuffer.Kind.MASK)
     .size(320, 180).rate(30).throughWalls(true);              // the window's aspect, for square pixels
 heat.mark(entity.getId(), 255).mark(model, 128);              // 0 unmarks
-Identifier tex = Identifier.parse(heat.textureId());          // draw it in the mod's HUD
+Identifier tex = Identifier.parse(heat.textureId());          // draw it in the mod's HUD (or ResourceLocation)
 ```
 - **When**: overlays that need the world's depth or where certain things are on screen: thermal or night vision, scanners, mobs highlighted through walls. The buffer is read from the renderer's main picture itself (no other camera renders anything) and comes back as a Minecraft texture; the mod draws with it in its HUD, and TMCGI shows the HUD over its picture.
 - **Kinds**: `DEPTH` — distance along the view direction ÷ `far` (default 256 blocks) in 24 bits (r high byte, then g, b); `DEPTH_GRAY` — 8-bit grey, white near, black at `far`; `MASK` — each marked entity, model or rig instance in its value (1–255) as grey, everything else black, only where seen unless `throughWalls(true)`. Translucent parts are not in the mask.

@@ -38,8 +38,7 @@ final class TmcgiTranslatorsScreen extends OptionsSubScreen {
         }
         for (TranslatorRegistry.Status status : statuses) {
             String state = status.state();
-            list.addBig(CycleButton.<Boolean>builder(on -> on ? TmcgiSettingsScreen.t("translators.state." + (state.equals("off") ? "active" : state)) : TmcgiSettingsScreen.t("translators.state.off"), status.enabled())
-                .withValues(List.of(Boolean.TRUE, Boolean.FALSE))
+            list.addBig(CycleButtons.<Boolean>of(on -> on ? TmcgiSettingsScreen.t("translators.state." + (state.equals("off") ? "active" : state)) : TmcgiSettingsScreen.t("translators.state.off"), List.of(Boolean.TRUE, Boolean.FALSE), status.enabled())
                 .withTooltip(on -> Tooltip.create(Component.literal(status.line().replace(' ', '\n'))))
                 .create(0, 0, 310, 20, Component.literal(status.id() + " (" + status.mod() + ")"), (button, value) -> Translators.setEnabled(status.id(), value)));
             // Its health: time per frame, models, the renderer's parts for them, lights, views, errors (the last one in the tooltip).

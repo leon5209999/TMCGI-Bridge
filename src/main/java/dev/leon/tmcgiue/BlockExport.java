@@ -302,6 +302,15 @@ final class BlockExport {
         if (key == null) {
             return variantAt(state, stateName, level, place);
         }
+        // Which sides variantAt leaves out depends on the neighbours (skipRendering), which the model's key need not tell: it is part of the key here.
+        int culled = 0;
+        BlockPos.MutableBlockPos neighbour = new BlockPos.MutableBlockPos();
+        for (int face = 0; face < FACES.length; face++) {
+            if (state.skipRendering(level.getBlockState(neighbour.setWithOffset(place, FACES[face])), FACES[face])) {
+                culled |= 1 << face;
+            }
+        }
+        key = java.util.List.of(key, culled);
         Map<Object, String> known = variantsByKey.computeIfAbsent(state, s -> new ConcurrentHashMap<>());
         String name = known.get(key);
         // Still known to the export: queued, being made, done, or with its quads waiting for it.
@@ -322,7 +331,13 @@ final class BlockExport {
         net.fabricmc.fabric.api.client.renderer.v1.mesh.MutableMesh mesh = net.fabricmc.fabric.api.client.renderer.v1.Renderer.get().mutableMesh();
         BlockStateModel model = Minecraft.getInstance().getModelManager().getBlockStateModelSet().get(state);
         try {
-            model.emitQuads(mesh.emitter(), level, pos.immutable(), state, RandomSource.create(42L), direction -> false);
+            // A face against a block Minecraft would not draw it against (skipRendering: glass next to glass) is left out: neighbouring variants have different palette
+            // entries, and the renderer only leaves out translucent faces between equal entries, so the faces between two connected glass blocks were drawn. Every
+            // other face is kept: the sections decide.
+            BlockPos place = pos.immutable();
+            BlockPos.MutableBlockPos neighbour = new BlockPos.MutableBlockPos();
+            model.emitQuads(mesh.emitter(), level, place, state, RandomSource.create(42L), direction -> direction != null
+                && state.skipRendering(level.getBlockState(neighbour.setWithOffset(place, direction)), direction));
         } catch (RuntimeException e) {
             if (FAILED.add("emit:" + stateName)) {
                 TmcgiUeBridgeClient.LOGGER.warn("The model of {} could not be taken at its place: the one it has anywhere is used", stateName, e);

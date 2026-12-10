@@ -10,8 +10,10 @@ public enum Channel {
     /** Block entities (chests, signs, beds, a mod's machines). Claim ids: block entity type ids ("minecraft:chest"). */
     BLOCK_ENTITIES,
     /**
-     * Geometry that a renderer draws itself through a vertex consumer (submitCustomGeometry: Create's moving parts, beams, many mods' effects). Claim ids:
-     * prefixes of the class name of the code that draws it ("com.simibubi.create.content.kinetics."). Claimed by mod: the mod whose jar that class is in.
+     * Geometry that a renderer draws itself through a vertex consumer (Create's moving parts, beams, many mods' effects). Claim ids: prefixes of the class name
+     * of the code that draws it ("com.simibubi.create.content.kinetics."). Claimed by mod: the mod whose jar that class is in. Which class that is depends on the
+     * Minecraft version: with a submit system, the code given to submitCustomGeometry; without one (renderers draw into buffers at once), the renderer of the
+     * entity or block entity that drew it (geometry drawn with the first-person hand or by a particle has none: claim it by render type).
      */
     CUSTOM_GEOMETRY,
     /**
