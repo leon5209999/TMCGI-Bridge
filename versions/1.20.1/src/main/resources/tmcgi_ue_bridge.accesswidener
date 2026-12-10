@@ -50,3 +50,4 @@ accessible field net/minecraft/client/color/block/BlockColors blockColors Lnet/m
 
 # TmcgiUeBridgeClient.partialTick: the partial tick the game draws with while paused (getFrameTime keeps running then)
 accessible field net/minecraft/client/Minecraft pausePartialTick F
+accessible field com/mojang/blaze3d/platform/NativeImage pixels J

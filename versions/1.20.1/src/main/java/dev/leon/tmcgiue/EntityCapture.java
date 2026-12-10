@@ -2292,6 +2292,10 @@ public final class EntityCapture {
 
     /** An image as png bytes (1.20.1: NativeImage.asByteArray; 26.3 has no such method and wrote to a channel). */
     static byte[] encodePng(com.mojang.blaze3d.platform.NativeImage image) throws java.io.IOException {
+        // NativeImage hands its pixels to stb_image_write without checking they are still there (1.20.1 has no isClosed: a closed image has no pixels).
+        if (image.pixels == 0L) {
+            throw new java.io.IOException("The image was closed before it could be written");
+        }
         return image.asByteArray();
     }
 

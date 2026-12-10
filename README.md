@@ -97,7 +97,7 @@ The porting skill (`tmcgi-porting-skill-<release>.zip` on the [Releases](https:/
 - **Bridge and renderer**: x.x.x. A Bridge works with the renderer of the same version; they check each other when they connect. A fix release of the Bridge alone keeps that version and changes only its label.
 - **`main`** is always the Bridge for the newest Minecraft it supports, and may move to a newer Minecraft at any time. Older Bridges are kept as [Releases](https://github.com/leon5209999/TMCGI-Bridge/releases).
 
-This version: Bridge `Beta0.3.0-patch2` (Bridge version 0.3.0, for the renderer 0.3.0), API v3, for Minecraft 26.3. The 1.20.1 port has the same version and API and is a preview (see `versions/1.20.1/PORT-STATUS.md`). API v3 adds glass for models, rig layers and captured parts (`Material.GLASS`, `CapturedPart.glass`), cloth simulated by the renderer (`Cloth`, `ClothMesh`: capes, flags, curtains), downloaded textures in `Translator.texture`, and for effects a culling reach, a realistic smoke flipbook and soft edges. API v2 added particle effects (`Effect`), dynamic textures (`DynamicTexture`) and screen buffers (`ScreenBuffer`). Translators written for v1 and v2 keep working.
+This version: Bridge `Beta0.3.0-patch3` (Bridge version 0.3.0, for the renderer 0.3.0), API v3, for Minecraft 26.3 and 1.20.1 (the port in `versions/1.20.1`, same version and API). API v3 adds glass for models, rig layers and captured parts (`Material.GLASS`, `CapturedPart.glass`), cloth simulated by the renderer (`Cloth`, `ClothMesh`: capes, flags, curtains), downloaded textures in `Translator.texture`, and for effects a culling reach, a realistic smoke flipbook and soft edges. API v2 added particle effects (`Effect`), dynamic textures (`DynamicTexture`) and screen buffers (`ScreenBuffer`). Translators written for v1 and v2 keep working.
 
 ## Building
 
@@ -223,7 +223,7 @@ AI Skill 也不在本仓库中：每个版本在它的 [Releases](https://github
 - **Bridge 和渲染器**：x.x.x 格式。Bridge 只与同版本的渲染器配合使用，两者连接时会互相检查。只修 Bridge 的版本保持这个版本号，只改发布标签。
 - **`main`** 永远是针对最新 Minecraft 的 Bridge，随时可能换成更新的 Minecraft。旧版 Bridge 保留在 [Releases](https://github.com/leon5209999/TMCGI-Bridge/releases)。
 
-当前版本：Bridge `Beta0.3.0-patch2`（Bridge 版本 0.3.0，配渲染器 0.3.0），API v3，适用于 Minecraft 26.3。1.20.1 移植版的版本和 API 相同，是预览版（见 `versions/1.20.1/PORT-STATUS.md`）。API v3 新增模型、骨骼图层和捕获部件的玻璃材质（`Material.GLASS`、`CapturedPart.glass`），由渲染器模拟的布料（`Cloth`、`ClothMesh`：披风、旗帜、窗帘），`Translator.texture` 支持下载的贴图，以及特效的剔除范围、写实烟雾序列帧和软边。API v2 新增了粒子特效（`Effect`）、动态纹理（`DynamicTexture`）和屏幕缓冲（`ScreenBuffer`）。为 v1、v2 写的翻译器照常可用。
+当前版本：Bridge `Beta0.3.0-patch3`（Bridge 版本 0.3.0，配渲染器 0.3.0），API v3，适用于 Minecraft 26.3 和 1.20.1（移植版在 `versions/1.20.1`，版本和 API 相同）。API v3 新增模型、骨骼图层和捕获部件的玻璃材质（`Material.GLASS`、`CapturedPart.glass`），由渲染器模拟的布料（`Cloth`、`ClothMesh`：披风、旗帜、窗帘），`Translator.texture` 支持下载的贴图，以及特效的剔除范围、写实烟雾序列帧和软边。API v2 新增了粒子特效（`Effect`）、动态纹理（`DynamicTexture`）和屏幕缓冲（`ScreenBuffer`）。为 v1、v2 写的翻译器照常可用。
 
 ### 编译
 

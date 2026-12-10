@@ -482,15 +482,28 @@ final class ParticleCapture {
             retryAt.put(location, System.nanoTime() + 2_000_000_000L);
             return false;
         }
-        if (pending.add(location) && texture instanceof TextureAtlas atlas) {
+        if (!pending.contains(location) && texture instanceof TextureAtlas atlas) {
+            // The sprites' images belong to the render thread, which frees them on a resource reload: they are copied here, and the worker only encodes and sends
+            // the copy. (Copying them on the worker let a reload free them halfway, and stb_image_write then wrote out of bounds in lwjgl_stb, killing the game.)
+            NativeImage copy;
+            try {
+                copy = assembleAtlas(atlas);
+            } catch (Exception | LinkageError e) {
+                if (retryAt.put(location, System.nanoTime() + 2_000_000_000L) == null) {
+                    TmcgiUeBridgeClient.LOGGER.warn("The particle atlas {} could not be put together (it is tried again)", location, e);
+                }
+                return false;
+            }
+            if (copy == null) {
+                retryAt.put(location, System.nanoTime() + 2_000_000_000L);
+                return false;
+            }
+            pending.add(location);
             worker.execute(() -> {
-                try {
-                    if (exportAtlas(location, atlas)) {
-                        exported.put(location, texture);
-                        retryAt.remove(location);
-                    } else {
-                        retryAt.put(location, System.nanoTime() + 2_000_000_000L);
-                    }
+                try (copy) {
+                    sendAtlas(location, copy);
+                    exported.put(location, texture);
+                    retryAt.remove(location);
                 } catch (Exception | LinkageError e) {
                     if (retryAt.put(location, System.nanoTime() + 2_000_000_000L) == null) {
                         TmcgiUeBridgeClient.LOGGER.warn("The particle atlas {} could not be put together (it is tried again)", location, e);
@@ -527,22 +540,24 @@ final class ParticleCapture {
         return true;
     }
 
-    /** ATLAS 21: uint16 length + atlas name, int32 width, int32 height, uint32 size + png: the first frame of every sprite, at its place (inside its padding). */
+    /**
+     * The first frame of every sprite at its place (inside its padding), in an image of its own; null when there is nothing to copy (yet). On the render thread
+     * only: the sprites' images are the render thread's, freed by a resource reload.
+     */
     @SuppressWarnings("unchecked")
-    private boolean exportAtlas(Identifier location, TextureAtlas atlas) throws Exception {
+    private static NativeImage assembleAtlas(TextureAtlas atlas) throws Exception {
         int width = ATLAS_WIDTH.getInt(atlas);
         int height = ATLAS_HEIGHT.getInt(atlas);
         List<TextureAtlasSprite> sprites = (List<TextureAtlasSprite>) SPRITES.get(atlas);
         if (width <= 0 || height <= 0 || sprites == null || sprites.isEmpty()) {
-            return false;
+            return null;
         }
+        NativeImage image = new NativeImage(NativeImage.Format.RGBA, width, height, true);
         int copied = 0;
-        byte[] png;
-        try (NativeImage image = new NativeImage(NativeImage.Format.RGBA, width, height, true)) {
+        try {
             for (TextureAtlasSprite sprite : List.copyOf(sprites)) {
                 SpriteContents contents = sprite.contents();
-                Object source = ORIGINAL_IMAGE.get(contents);
-                if (source instanceof NativeImage original && !original.isClosed()) {
+                if (ORIGINAL_IMAGE.get(contents) instanceof NativeImage original && !original.isClosed()) {
                     // The sprite's pixels start after its padding: getX() and getY() are the corner of the padded cell, the sprite's uv (what the particles use) begin inside it.
                     int x = Math.round(sprite.getU0() * width);
                     int y = Math.round(sprite.getV0() * height);
@@ -550,19 +565,29 @@ final class ParticleCapture {
                     copied++;
                 }
             }
-            if (copied == 0) {
-                // Every sprite image is gone (a reload is under way): an empty atlas would make the particles invisible for good.
-                return false;
-            }
-            png = EntityCapture.encodePng(image);
+        } catch (Exception | LinkageError e) {
+            image.close();
+            throw e;
         }
+        if (copied == 0) {
+            // Every sprite image is gone (a reload is under way): an empty atlas would make the particles invisible for good.
+            image.close();
+            return null;
+        }
+        return image;
+    }
+
+    /** ATLAS 21: uint16 length + atlas name, int32 width, int32 height, uint32 size + png. On the worker thread, with the copy assembleAtlas made (nothing else frees it). */
+    private void sendAtlas(Identifier location, NativeImage image) throws Exception {
+        int width = image.getWidth();
+        int height = image.getHeight();
+        byte[] png = EntityCapture.encodePng(image);
         byte[] name = location.toString().getBytes(StandardCharsets.UTF_8);
         ByteBuffer frame = ByteBuffer.allocate(5 + 2 + name.length + 8 + 4 + png.length).order(ByteOrder.LITTLE_ENDIAN);
         frame.putInt(frame.capacity() - 4).put((byte) BridgeProtocol.ATLAS);
         frame.putShort((short) name.length).put(name).putInt(width).putInt(height).putInt(png.length).put(png);
         connection.send(frame.array());
         TmcgiUeBridgeClient.LOGGER.info("The particle atlas {} was sent ({} x {}, {} KB)", location, width, height, png.length / 1024);
-        return true;
     }
 
     /** Collects the corners that the particles' own code puts out. */

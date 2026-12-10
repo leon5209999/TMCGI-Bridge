@@ -2220,6 +2220,10 @@ public final class EntityCapture {
 
     /** An image as png bytes: encoded into memory by the method that writes a file, with a channel on a byte array in place of the file. A temporary file only if that method is gone. */
     static byte[] encodePng(com.mojang.blaze3d.platform.NativeImage image) throws java.io.IOException {
+        // NativeImage hands its pixels to stb_image_write without checking they are still there: a closed image would make stb read and write freed memory.
+        if (image.isClosed()) {
+            throw new java.io.IOException("The image was closed before it could be written");
+        }
         if (WRITE_TO_CHANNEL != null) {
             java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream(64 * 1024);
             try (java.nio.channels.WritableByteChannel channel = java.nio.channels.Channels.newChannel(bytes)) {
