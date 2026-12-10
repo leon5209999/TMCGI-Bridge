@@ -15,7 +15,7 @@ This repository holds:
 
 The TMCGI renderer itself is not part of this repository; see [RENDERER-NOTICE.md](RENDERER-NOTICE.md).
 
-The AI skills are not in this repository either: each release carries the skills that match it, as zips on its [Releases](https://github.com/leon5209999/TMCGI-Bridge/releases) page — the translator skill (`tmcgi-translator-skill-vN-<release>.zip`: writing translators, for TMCGI API vN, every Minecraft version the Bridge is made for) and the porting skill (`tmcgi-porting-skill-<release>.zip`: porting the Bridge to another Minecraft version and deciding whether a port may be released; it includes the translator skill it refers to).
+The AI skills are not in this repository either: each release carries the skills that match it, as zips on its [Releases](https://github.com/leon5209999/TMCGI-Bridge/releases) page — the translator skill (`tmcgi-translator-skill-vN-<release>.zip`: writing translators, for TMCGI API vN, every Minecraft version the Bridge is made for) and the porting skill (`tmcgi-porting-skill-<release>.zip`: porting the Bridge to another Minecraft version and deciding whether a port may be released).
 
 ## Download
 
@@ -88,7 +88,7 @@ The porting skill (`tmcgi-porting-skill-<release>.zip` on the [Releases](https:/
 ### Sharing your port
 
 - **Share it** in the [Version Porting](https://github.com/leon5209999/TMCGI-Bridge/discussions) category of Discussions: the Minecraft, Fabric Loader and Fabric API versions, the Bridge source it was built from, the verdict and checklist results, limitations and gaps, where to download it and its source. The skill writes this post for you.
-- Or publish it yourself (your fork's releases, Modrinth, CurseForge), as an **unofficial port** with a name and jar name of its own; a preview says so. Keep the MIT licence, link this repository, and do not bundle the renderer: players get it from TMCGI.
+- Once it has passed the porting checklist, you may also publish it yourself (your fork's releases, Modrinth, CurseForge), as an **unofficial port** with a name and jar name that say so (jar: `tmcgi-ue-bridge-mc<minecraft>-<label>-unofficial.jar`). A preview is only shared, labelled as a preview. Keep the MIT licence, link this repository, and do not bundle the renderer: players get it from TMCGI.
 - Only ports taken into this repository are official. If you would like yours taken in, say so in your post.
 
 ## Versions
@@ -141,7 +141,7 @@ TMCGI Bridge 是一个 Fabric 模组，负责把 Minecraft 连接到 TMCGI 渲�
 
 TMCGI 渲染器本身不在本仓库中，见 [RENDERER-NOTICE.md](RENDERER-NOTICE.md)。
 
-AI Skill 也不在本仓库中：每个版本在它的 [Releases](https://github.com/leon5209999/TMCGI-Bridge/releases) 页面附上与之对应的 Skill zip——翻译器 Skill（`tmcgi-translator-skill-vN-<版本>.zip`：编写翻译器，针对 TMCGI API vN，适用于 Bridge 支持的每个 Minecraft 版本）和移植 Skill（`tmcgi-porting-skill-<版本>.zip`：把 Bridge 移植到其他 Minecraft 版本、并判断移植版能否发布；里面包含它引用的翻译器 Skill）。
+AI Skill 也不在本仓库中：每个版本在它的 [Releases](https://github.com/leon5209999/TMCGI-Bridge/releases) 页面附上与之对应的 Skill zip——翻译器 Skill（`tmcgi-translator-skill-vN-<版本>.zip`：编写翻译器，针对 TMCGI API vN，适用于 Bridge 支持的每个 Minecraft 版本）和移植 Skill（`tmcgi-porting-skill-<版本>.zip`：把 Bridge 移植到其他 Minecraft 版本、并判断移植版能否发布）。
 
 ### 下载
 
@@ -214,7 +214,7 @@ AI Skill 也不在本仓库中：每个版本在它的 [Releases](https://github
 #### 分享你的移植版
 
 - **在 Discussions 的 [Version Porting](https://github.com/leon5209999/TMCGI-Bridge/discussions) 分类里发布**：Minecraft、Fabric Loader 和 Fabric API 版本，基于哪份 Bridge 源码，结论和检查清单结果，限制和缺口，下载地址和源码地址。这篇帖子 Skill 会帮你写好。
-- 也可以自己发布（你的 fork 的 Releases、Modrinth、CurseForge），作为**非官方移植版**，用自己的名字和 jar 名；预览版要标明是预览版。保留 MIT 许可证、链接本仓库，不要附带渲染器：玩家从 TMCGI 获取渲染器。
+- 通过移植检查清单后，也可以自己发布（你的 fork 的 Releases、Modrinth、CurseForge），作为**非官方移植版**，名字和 jar 名都要标明（jar 名：`tmcgi-ue-bridge-mc<minecraft>-<标签>-unofficial.jar`）。预览版只能分享，并标明是预览版。保留 MIT 许可证、链接本仓库，不要附带渲染器：玩家从 TMCGI 获取渲染器。
 - 只有收进本仓库的移植版才是官方的。如果你希望被收录，在帖子里说明即可。
 
 ### 版本
