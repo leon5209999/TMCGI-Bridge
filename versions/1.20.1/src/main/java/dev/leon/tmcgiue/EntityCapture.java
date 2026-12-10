@@ -31,7 +31,6 @@ import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 
 import java.io.InputStream;
-import java.lang.reflect.Field;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Proxy;
 import java.nio.ByteBuffer;
@@ -240,16 +239,6 @@ public final class EntityCapture {
     /** Lets go of the worker thread, before the capture is replaced by a new one. */
     void close() {
         labels.close();
-    }
-
-    private static Field field(Class<?> type, String name) {
-        try {
-            Field field = type.getDeclaredField(name);
-            field.setAccessible(true);
-            return field;
-        } catch (ReflectiveOperationException e) {
-            throw new IllegalStateException(e);
-        }
     }
 
     /** Once per rendered frame: records the entities around the camera and sends them. */
@@ -1762,19 +1751,6 @@ public final class EntityCapture {
             }
         }
         return sources;
-    }
-
-    /** SpriteContents.originalImage, or null where it cannot be had (another version): then a sprite without a file stays white, and nothing else is affected. */
-
-    private static Field optionalField(Class<?> type, String name) {
-        try {
-            Field field = type.getDeclaredField(name);
-            field.setAccessible(true);
-            return field;
-        } catch (ReflectiveOperationException | RuntimeException e) {
-            TmcgiUeBridgeClient.LOGGER.warn("{}.{} is not there: sprites without a file of their own will be white", type.getName(), name);
-            return null;
-        }
     }
 
     /** A texture of the sprite's first frame, from the pixels the atlas was made from (base image only); white if they cannot be read. Render thread. */

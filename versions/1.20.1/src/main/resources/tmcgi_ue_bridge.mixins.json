@@ -6,6 +6,7 @@
   "client": [
     "BiomeManagerAccessor",
     "BlockEntityRenderDispatcherMixin",
+    "BlockRenderDispatcherMixin",
     "BorderlessWindowMixin",
     "ChunkMapInvoker",
     "ChunkStorageAccessor",
@@ -23,6 +24,7 @@
     "LevelRendererAccessor",
     "MinecraftFocusMixin",
     "MinecraftMixin",
+    "MobRendererMixin",
     "ModelBlockRendererMixin",
     "ModelPartMixin",
     "MouseHandlerInvoker",

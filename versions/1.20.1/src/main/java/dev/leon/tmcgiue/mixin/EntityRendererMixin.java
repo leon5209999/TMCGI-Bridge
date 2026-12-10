@@ -16,6 +16,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class EntityRendererMixin {
     @Inject(method = "renderNameTag", at = @At("HEAD"), cancellable = true)
     private void tmcgiue$nameTag(Entity entity, Component text, PoseStack stack, MultiBufferSource source, int light, CallbackInfo ci) {
+        dev.leon.tmcgiue.EntityCensus.call("name tag", source);
         if (EntityCapture.nameTag(entity, text, stack, source)) {
             ci.cancel();
         }

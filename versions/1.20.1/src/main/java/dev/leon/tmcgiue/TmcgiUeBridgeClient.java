@@ -406,6 +406,7 @@ public final class TmcgiUeBridgeClient implements ClientModInitializer {
     private static int settingsOverflows;
 
     public static void onFrameRendered(GameRenderer renderer) {
+        EntityCensus.frame();
         // The renderer's own window's frames that its GPU is done with (PRESENTED): the latency log.
         LatencyProbe.drainPresented(poseFrame());
         RendererWindow.update(connection);

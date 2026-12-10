@@ -41,6 +41,7 @@ public abstract class GameRendererMixin {
 
     @Inject(method = "render(FJZ)V", at = @At("HEAD"))
     private void tmcgiue$beforeRender(float partialTick, long nanoTime, boolean renderLevel, CallbackInfo ci) {
+        dev.leon.tmcgiue.EntityCensus.inLevel = false;
         // Never left on from an earlier frame (an error in the drawing of the world would otherwise leave the interface undrawn).
         TmcgiUeBridgeClient.discardDraws = false;
         TmcgiUeBridgeClient.worldDrawsDropped = false;
@@ -52,6 +53,7 @@ public abstract class GameRendererMixin {
      */
     @Inject(method = "renderLevel(FJLcom/mojang/blaze3d/vertex/PoseStack;)V", at = @At("HEAD"))
     private void tmcgiue$discardWorld(float partialTick, long finishTime, PoseStack stack, CallbackInfo ci) {
+        dev.leon.tmcgiue.EntityCensus.inLevel = true;
         tmcgiue$partialTick = partialTick;
         TmcgiUeBridgeClient.discardDraws = true;
         TmcgiUeBridgeClient.worldDrawsDropped = true;
@@ -77,6 +79,7 @@ public abstract class GameRendererMixin {
      */
     @Inject(method = "renderLevel(FJLcom/mojang/blaze3d/vertex/PoseStack;)V", at = @At("TAIL"))
     private void tmcgiue$replaceWorldPicture(float partialTick, long finishTime, PoseStack stack, CallbackInfo ci) {
+        dev.leon.tmcgiue.EntityCensus.inLevel = false;
         TmcgiUeBridgeClient.discardDraws = false;
         dev.leon.tmcgiue.LatencyProbe.mark(dev.leon.tmcgiue.LatencyProbe.PHASE_WORLD);
         // The camera of this frame is known now: its pose goes before the interface is drawn.

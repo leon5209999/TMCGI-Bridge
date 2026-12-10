@@ -15,7 +15,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
  * 1.20.1 PORT: text drawn into EntityCapture's buffers (the lines of a sign, a mod's text in the world) becomes 26.3's submitText: an image of the line, not the
- * font's glyphs. The Component overload goes through the FormattedCharSequence one; the String ones end in the eleven argument one.
+ * font's glyphs. The Component overload goes through the FormattedCharSequence one; the String ones end in the eleven argument one. The census counts the
+ * text Minecraft draws in the world (EntityCensus).
  */
 @Mixin(Font.class)
 public abstract class FontMixin {
@@ -26,6 +27,7 @@ public abstract class FontMixin {
         at = @At("HEAD"), cancellable = true)
     private void tmcgiue$sequence(FormattedCharSequence text, float x, float y, int color, boolean shadow, Matrix4f pose, MultiBufferSource source,
                                   Font.DisplayMode mode, int background, int light, CallbackInfoReturnable<Integer> cir) {
+        dev.leon.tmcgiue.EntityCensus.call("text", source);
         if (EntityCapture.text(pose, x, y, text, color, 0, source)) {
             cir.setReturnValue((int) x + width(text) + (shadow ? 1 : 0));
         }
@@ -35,6 +37,7 @@ public abstract class FontMixin {
         at = @At("HEAD"), cancellable = true)
     private void tmcgiue$string(String text, float x, float y, int color, boolean shadow, Matrix4f pose, MultiBufferSource source, Font.DisplayMode mode,
                                 int background, int light, boolean bidirectional, CallbackInfoReturnable<Integer> cir) {
+        dev.leon.tmcgiue.EntityCensus.call("text", source);
         FormattedCharSequence sequence = FormattedCharSequence.forward(text, Style.EMPTY);
         if (EntityCapture.text(pose, x, y, sequence, color, 0, source)) {
             cir.setReturnValue((int) x + width(sequence) + (shadow ? 1 : 0));
@@ -45,6 +48,7 @@ public abstract class FontMixin {
     @Inject(method = "drawInBatch8xOutline", at = @At("HEAD"), cancellable = true)
     private void tmcgiue$outline(FormattedCharSequence text, float x, float y, int color, int outline, Matrix4f pose, MultiBufferSource source, int light,
                                  CallbackInfo ci) {
+        dev.leon.tmcgiue.EntityCensus.call("text", source);
         if (EntityCapture.text(pose, x, y, text, color, outline, source)) {
             ci.cancel();
         }

@@ -18,15 +18,25 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 /**
  * 1.20.1 PORT: while EntityCapture draws an entity, the flames on it are recorded as 26.3's submitFlame gave them, and its shadow is not drawn (the renderer
  * casts its own). Into Minecraft's own buffers both are drawn as always. An entity a translator hid in Minecraft is not drawn by Minecraft (TMCGI's capture does not ask
- * shouldRender).
+ * shouldRender). The census counts the entities, flames and shadows Minecraft draws (EntityCensus).
  */
 @Mixin(EntityRenderDispatcher.class)
 public abstract class EntityRenderDispatcherMixin {
     @Shadow
     public Camera camera;
 
+    /** The census (EntityCensus): an entity Minecraft draws. */
+    @Inject(method = "render", at = @At("HEAD"))
+    private void tmcgiue$census(Entity entity, double x, double y, double z, float yaw, float partialTick, PoseStack stack, MultiBufferSource source, int light,
+                                CallbackInfo ci) {
+        if (dev.leon.tmcgiue.EntityCensus.ENABLED) {
+            dev.leon.tmcgiue.EntityCensus.entity(entity, ((net.minecraft.client.renderer.entity.EntityRenderDispatcher) (Object) this).getRenderer(entity), source);
+        }
+    }
+
     @Inject(method = "renderFlame", at = @At("HEAD"), cancellable = true)
     private void tmcgiue$flame(PoseStack stack, MultiBufferSource source, Entity entity, CallbackInfo ci) {
+        dev.leon.tmcgiue.EntityCensus.call("flame", source);
         if (EntityCapture.flame(stack, source, entity, camera.getYRot())) {
             ci.cancel();
         }
@@ -35,6 +45,7 @@ public abstract class EntityRenderDispatcherMixin {
     @Inject(method = "renderShadow", at = @At("HEAD"), cancellable = true)
     private static void tmcgiue$shadow(PoseStack stack, MultiBufferSource source, Entity entity, float strength, float partialTick, LevelReader level, float radius,
                                        CallbackInfo ci) {
+        dev.leon.tmcgiue.EntityCensus.call("shadow", source);
         if (EntityCapture.capturing(source)) {
             ci.cancel();
         }
