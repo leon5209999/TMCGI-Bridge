@@ -12,17 +12,16 @@ This repository holds:
 | `common/` | Code shared by every Bridge: the translator API (`dev.leon.tmcgiue.api`) and the version-free core (`dev.leon.tmcgiue.core`: protocol, connection, stores) |
 | `versions/<minecraft>/` | Ports of the Bridge to other Minecraft versions, each with its `PORT-STATUS.md`. Now: `versions/1.20.1/`, a **preview** for testers, not an official release |
 | `examples/` | Example translators: `litematica-tmcgi`, `geckolib-tmcgi`, `lamp-housing-test` (an API test suite), `manpads-tmcgi` (realistic Niagara missile smoke trails, API v3), `cape-cloth-tmcgi` (players' capes as simulated cloth, API v3) |
-| `skills/tmcgi-translator/` | An AI skill for writing translators (skill v3, for TMCGI API v3, every Minecraft version the Bridge is made for), packed as a zip with each release |
-| `skills/tmcgi-porting/` | An AI skill for porting the Bridge to another Minecraft version and deciding whether a port may be released |
-| `tools/package-skill.sh` | Packs the skill into `dist/tmcgi-translator-skill-vN.zip` |
 
 The TMCGI renderer itself is not part of this repository; see [RENDERER-NOTICE.md](RENDERER-NOTICE.md).
+
+The AI skills are not in this repository either: each release carries the skills that match it, as zips on its [Releases](https://github.com/leon5209999/TMCGI-Bridge/releases) page — the translator skill (`tmcgi-translator-skill-vN-<release>.zip`: writing translators, for TMCGI API vN, every Minecraft version the Bridge is made for) and the porting skill (`tmcgi-porting-skill-<release>.zip`: porting the Bridge to another Minecraft version and deciding whether a port may be released; it includes the translator skill it refers to).
 
 ## Download
 
 **Players:** download TMCGI (the Bridge mod and the renderer, packaged together) from **[itch.io](https://leon-520-9999.itch.io/tmcgi-unrealengine-render)**. You do not need anything from this repository to play.
 
-**Translator authors:** the translator skill (`tmcgi-translator-skill-vN.zip`) is attached to each release on the [Releases](https://github.com/leon5209999/TMCGI-Bridge/releases) page.
+**Translator authors:** the translator skill (`tmcgi-translator-skill-vN-<release>.zip`) is attached to each release on the [Releases](https://github.com/leon5209999/TMCGI-Bridge/releases) page.
 
 ## Adapting other mods (translators)
 
@@ -43,9 +42,9 @@ Translators may use any licence and are published as normal mods. Conventions: m
 
 ### Writing a translator with an AI
 
-The translator skill (`skills/tmcgi-translator`) is a step-by-step guide written for AI coding agents: it makes the AI first decide what in the mod needs translating and with which API (triage), then investigate how the mod draws it, scaffold the project, implement one item at a time and verify in game. It is packed as a zip for each release.
+The translator skill is a step-by-step guide written for AI coding agents: it makes the AI first decide what in the mod needs translating and with which API (triage), then investigate how the mod draws it, scaffold the project, implement one item at a time and verify in game. It is packed as a zip for each release.
 
-**1. Get the skill.** Download `tmcgi-translator-skill-vN.zip` from the [Releases](https://github.com/leon5209999/TMCGI-Bridge/releases) page. `vN` is the API version it was written for: use the one matching your TMCGI (`/tmcgi inspect` writes `tmcgi_api_supported`). A skill for an older API version still works on newer TMCGI (the API is backward compatible); it just does not know the newest features. You can also pack it yourself from this repository: `tools/package-skill.sh`.
+**1. Get the skill.** Download `tmcgi-translator-skill-vN-<release>.zip` from the [Releases](https://github.com/leon5209999/TMCGI-Bridge/releases) page, from the release of the TMCGI you use. `vN` is the API version it was written for (`/tmcgi inspect` writes `tmcgi_api_supported`). A skill for an older API version still works on newer TMCGI (the API is backward compatible); it just does not know the newest features. The skill has the AI clone this repository first and read the latest source from that clone.
 
 **2. Give it to your AI.** The zip holds one folder, `tmcgi-translator/`, with `SKILL.md` at its top.
 
@@ -62,7 +61,7 @@ The translator skill (`skills/tmcgi-translator`) is a step-by-step guide written
 - The TMCGI Bridge jar, to compile against (put it in the translator's `libs/`, as the [examples](examples) do).
 - Java 25 and Gradle 9, or let the agent set up the build.
 - A game instance with Fabric, TMCGI (Bridge and renderer), the target mod and, later, the translator. The AI will ask you to run commands in game and to look at things it cannot see; give it the game's `logs/latest.log` and the JSON files in `<game dir>/tmcgi/` when it asks.
-- Internet access to this repository helps: the skill links to the API's Javadoc and the examples here. Without it, give the AI this repository's `common/src/main/java/dev/leon/tmcgiue/api` folder and `examples/` too.
+- Internet access to this repository: the skill has the AI clone it first, for the latest API Javadoc and the examples. Without internet, give the AI a copy of this repository (download it as a zip) and tell it to use that as its clone.
 
 **4. Ask.** For example:
 
@@ -80,7 +79,17 @@ If the AI concludes that the API lacks something a mod needs, please open an [is
 
 ### Writing a translator by hand
 
-Start with the API's Javadoc ([`common/src/main/java/dev/leon/tmcgiue/api`](common/src/main/java/dev/leon/tmcgiue/api)), the [examples](examples) and the design and conventions in [`skills/tmcgi-translator/reference/design.md`](skills/tmcgi-translator/reference/design.md). The skill's steps read well as a checklist for people too.
+Start with the API's Javadoc ([`common/src/main/java/dev/leon/tmcgiue/api`](common/src/main/java/dev/leon/tmcgiue/api)), the [examples](examples) and the design and conventions in the translator skill's `reference/design.md` (in its zip on the Releases page). The skill's steps read well as a checklist for people too.
+
+## Porting the Bridge to another Minecraft version
+
+The porting skill (`tmcgi-porting-skill-<release>.zip` on the [Releases](https://github.com/leon5209999/TMCGI-Bridge/releases) page; install it as the translator skill) guides an AI coding agent through a port: it clones this repository, builds a checklist from the main Bridge's source, ports, audits and tests every row, and ends with a verdict — preview, or passed the porting checklist.
+
+### Sharing your port
+
+- **Share it** in the [Version Porting](https://github.com/leon5209999/TMCGI-Bridge/discussions) category of Discussions: the Minecraft, Fabric Loader and Fabric API versions, the Bridge source it was built from, the verdict and checklist results, limitations and gaps, where to download it and its source. The skill writes this post for you.
+- Or publish it yourself (your fork's releases, Modrinth, CurseForge), as an **unofficial port** with a name and jar name of its own; a preview says so. Keep the MIT licence, link this repository, and do not bundle the renderer: players get it from TMCGI.
+- Only ports taken into this repository are official. If you would like yours taken in, say so in your post.
 
 ## Versions
 
@@ -129,17 +138,16 @@ TMCGI Bridge 是一个 Fabric 模组，负责把 Minecraft 连接到 TMCGI 渲�
 | `common/` | 所有 Bridge 共用的代码：翻译器 API（`dev.leon.tmcgiue.api`）和与版本无关的核心（`dev.leon.tmcgiue.core`：协议、连接、存储） |
 | `versions/<minecraft>/` | Bridge 到其他 Minecraft 版本的移植版，各带 `PORT-STATUS.md`。目前：`versions/1.20.1/`，给测试者的**预览版**，不是正式发布 |
 | `examples/` | 示例翻译器：`litematica-tmcgi`、`geckolib-tmcgi`、`lamp-housing-test`（API 测试套件）、`manpads-tmcgi`（导弹的写实 Niagara 尾烟，API v3）、`cape-cloth-tmcgi`（玩家披风的布料模拟，API v3） |
-| `skills/tmcgi-translator/` | 用于编写翻译器的 AI Skill（Skill v3，针对 TMCGI API v3，适用于 Bridge 支持的每个 Minecraft 版本），每次发布时打包成 zip |
-| `skills/tmcgi-porting/` | 用于把 Bridge 移植到其他 Minecraft 版本、并判断移植版能否发布的 AI Skill |
-| `tools/package-skill.sh` | 把 Skill 打包为 `dist/tmcgi-translator-skill-vN.zip` |
 
 TMCGI 渲染器本身不在本仓库中，见 [RENDERER-NOTICE.md](RENDERER-NOTICE.md)。
+
+AI Skill 也不在本仓库中：每个版本在它的 [Releases](https://github.com/leon5209999/TMCGI-Bridge/releases) 页面附上与之对应的 Skill zip——翻译器 Skill（`tmcgi-translator-skill-vN-<版本>.zip`：编写翻译器，针对 TMCGI API vN，适用于 Bridge 支持的每个 Minecraft 版本）和移植 Skill（`tmcgi-porting-skill-<版本>.zip`：把 Bridge 移植到其他 Minecraft 版本、并判断移植版能否发布；里面包含它引用的翻译器 Skill）。
 
 ### 下载
 
 **玩家：** 请到 **[itch.io](https://leon-520-9999.itch.io/tmcgi-unrealengine-render)** 下载 TMCGI（Bridge 模组和渲染器打包在一起）。游玩不需要本仓库里的任何东西。
 
-**翻译器作者：** 翻译器 Skill（`tmcgi-translator-skill-vN.zip`）附在 [Releases](https://github.com/leon5209999/TMCGI-Bridge/releases) 页面的每个版本里。
+**翻译器作者：** 翻译器 Skill（`tmcgi-translator-skill-vN-<版本>.zip`）附在 [Releases](https://github.com/leon5209999/TMCGI-Bridge/releases) 页面的每个版本里。
 
 ### 适配其他模组（翻译器）
 
@@ -160,9 +168,9 @@ TMCGI 渲染器本身不在本仓库中，见 [RENDERER-NOTICE.md](RENDERER-NOTI
 
 #### 用 AI 编写翻译器
 
-翻译器 Skill（`skills/tmcgi-translator`）是一份写给 AI 编程助手的分步指南：先让 AI 判断模组里哪些东西需要翻译、各用哪个 API（分诊），再调查模组是怎么绘制的、搭建项目、一项一项实现，最后在游戏里验收。每次发布时它都会打包成 zip。
+翻译器 Skill 是一份写给 AI 编程助手的分步指南：先让 AI 判断模组里哪些东西需要翻译、各用哪个 API（分诊），再调查模组是怎么绘制的、搭建项目、一项一项实现，最后在游戏里验收。每次发布时它都会打包成 zip。
 
-**1. 获取 Skill。** 从 [Releases](https://github.com/leon5209999/TMCGI-Bridge/releases) 页面下载 `tmcgi-translator-skill-vN.zip`。`vN` 是它针对的 API 版本，请选与你的 TMCGI 相符的版本（`/tmcgi inspect` 会写出 `tmcgi_api_supported`）。针对旧 API 版本的 Skill 在新版 TMCGI 上仍然可用（API 向下兼容），只是不了解最新的功能。也可以在本仓库里自己打包：`tools/package-skill.sh`。
+**1. 获取 Skill。** 从 [Releases](https://github.com/leon5209999/TMCGI-Bridge/releases) 页面、你所用 TMCGI 对应的版本里下载 `tmcgi-translator-skill-vN-<版本>.zip`。`vN` 是它针对的 API 版本（`/tmcgi inspect` 会写出 `tmcgi_api_supported`）。针对旧 API 版本的 Skill 在新版 TMCGI 上仍然可用（API 向下兼容），只是不了解最新的功能。Skill 会让 AI 先克隆本仓库，再从克隆里读取最新源码。
 
 **2. 交给你的 AI。** zip 里只有一个文件夹 `tmcgi-translator/`，`SKILL.md` 在它的最上层。
 
@@ -179,7 +187,7 @@ TMCGI 渲染器本身不在本仓库中，见 [RENDERER-NOTICE.md](RENDERER-NOTI
 - TMCGI Bridge 的 jar，用来编译（放进翻译器的 `libs/`，和[示例](examples)一样）。
 - Java 25 和 Gradle 9，或者让 AI 自己配置编译环境。
 - 一个装好 Fabric、TMCGI（Bridge 和渲染器）、目标模组、之后再加上翻译器的游戏。AI 会请你在游戏里运行命令，并替它看它看不到的画面；它需要时，把游戏的 `logs/latest.log` 和 `<游戏目录>/tmcgi/` 里的 JSON 文件给它。
-- 最好让 AI 能访问本仓库：Skill 里链接了这里的 API Javadoc 和示例。如果不能联网，把本仓库的 `common/src/main/java/dev/leon/tmcgiue/api` 文件夹和 `examples/` 也一起给它。
+- 让 AI 能访问本仓库：Skill 会让 AI 先克隆本仓库，读取最新的 API Javadoc 和示例。如果不能联网，把本仓库下载成 zip 给它，告诉它用这份代替克隆。
 
 **4. 提出需求。** 例如：
 
@@ -197,7 +205,17 @@ TMCGI 渲染器本身不在本仓库中，见 [RENDERER-NOTICE.md](RENDERER-NOTI
 
 #### 手动编写翻译器
 
-从 API 的 Javadoc（[`common/src/main/java/dev/leon/tmcgiue/api`](common/src/main/java/dev/leon/tmcgiue/api)）、[示例](examples)和 [`skills/tmcgi-translator/reference/design.md`](skills/tmcgi-translator/reference/design.md) 里的设计与规范看起。Skill 的各个步骤也很适合人当作检查清单来用。
+从 API 的 Javadoc（[`common/src/main/java/dev/leon/tmcgiue/api`](common/src/main/java/dev/leon/tmcgiue/api)）、[示例](examples)和翻译器 Skill 的 `reference/design.md`（在 Releases 页面的 Skill zip 里）中的设计与规范看起。Skill 的各个步骤也很适合人当作检查清单来用。
+
+### 把 Bridge 移植到其他 Minecraft 版本
+
+移植 Skill（[Releases](https://github.com/leon5209999/TMCGI-Bridge/releases) 页面上的 `tmcgi-porting-skill-<版本>.zip`，安装方法同翻译器 Skill）带着 AI 编程助手完成一次移植：先克隆本仓库，从主 Bridge 的源码生成检查清单，再移植、审核、逐项测试，最后给出结论——预览版，或通过移植检查清单。
+
+#### 分享你的移植版
+
+- **在 Discussions 的 [Version Porting](https://github.com/leon5209999/TMCGI-Bridge/discussions) 分类里发布**：Minecraft、Fabric Loader 和 Fabric API 版本，基于哪份 Bridge 源码，结论和检查清单结果，限制和缺口，下载地址和源码地址。这篇帖子 Skill 会帮你写好。
+- 也可以自己发布（你的 fork 的 Releases、Modrinth、CurseForge），作为**非官方移植版**，用自己的名字和 jar 名；预览版要标明是预览版。保留 MIT 许可证、链接本仓库，不要附带渲染器：玩家从 TMCGI 获取渲染器。
+- 只有收进本仓库的移植版才是官方的。如果你希望被收录，在帖子里说明即可。
 
 ### 版本
 
