@@ -7,10 +7,18 @@ package dev.leon.tmcgiue.api;
  * <p>Brightness is in TMCGI's own unit: 1 is as bright as a block of light level 15 (a glowstone), and the player's Block Light Intensity setting scales it like the
  * blocks' lights. Colours are sRGB (0xRRGGBB, alpha ignored).
  *
- * <p>Cost: each light is a light of the renderer; a light with shadows costs much more than one without. TMCGI keeps at most {@link #MAX_PER_TRANSLATOR} lights per
- * translator; past that, the farthest from the camera are left out.
+ * <p>Cost: each light is a light of the renderer; a light with shadows costs much more than one without.
+ * There is no limit per translator since API v4 (before, the {@link #MAX_PER_TRANSLATOR} nearest ones were shown), but the player's Light Count Limit counts
+ * translators' lights and block lights together: while it is on, the nearest lights of all get the places (default 256), the nearest of those that want
+ * shadows cast them (default 64, within 48 blocks), and the others are dark or without shadows until they come nearer. A light cannot tell whether it has a place.
  */
 public interface Light {
+    /**
+     * How many lights of a translator were shown before API v4.
+     *
+     * @deprecated since API v4 it no longer counts: only the player's light limit does. Kept for translators that use it.
+     */
+    @Deprecated
     int MAX_PER_TRANSLATOR = 64;
 
     enum Kind {

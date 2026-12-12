@@ -1,5 +1,6 @@
 package dev.leon.tmcgiue;
 
+import dev.leon.tmcgiue.core.SceneQueryStore;
 import dev.leon.tmcgiue.core.TranslatorRegistry;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.CycleButton;
@@ -36,6 +37,11 @@ final class TmcgiTranslatorsScreen extends OptionsSubScreen {
             list.addBig(new StringWidget(310, 20, TmcgiSettingsScreen.t("translators.none"), minecraft.font));
             return;
         }
+        CycleButton<Boolean> queries = TmcgiSettingsScreen.toggle("option.sceneQueries", SceneQueryStore.INSTANCE.enabled, v -> SceneQueryStore.INSTANCE.enabled = v, true);
+        queries.setTooltip(Tooltip.create(TmcgiSettingsScreen.t("option.sceneQueries.tooltip")));
+        list.addBig(queries);
+        list.addBig(new TmcgiTerrainScreen.IntSlider("option.sceneQueryBudget", TmcgiSettings.SCENE_QUERY_BUDGET_MIN, TmcgiSettings.SCENE_QUERY_BUDGET_MAX, 4,
+            () -> TmcgiSettings.sceneQueryBudget, v -> TmcgiSettings.sceneQueryBudget = v));
         for (TranslatorRegistry.Status status : statuses) {
             String state = status.state();
             list.addBig(CycleButtons.<Boolean>of(on -> on ? TmcgiSettingsScreen.t("translators.state." + (state.equals("off") ? "active" : state)) : TmcgiSettingsScreen.t("translators.state.off"), List.of(Boolean.TRUE, Boolean.FALSE), status.enabled())

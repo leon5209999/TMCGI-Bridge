@@ -25,11 +25,14 @@ public final class TmcgiApi {
      * ({@link Translator#screenBuffer}).
      * <br>v3: effects: the culling box ({@link Effect#reach}), the renderer's smoke texture ({@link Effect#SMOKE}), soft edges ({@link Effect.Emitter#softEdge}); glass on models, rigs and
      * captured parts ({@link Material#GLASS}); cloth simulated by the renderer ({@link Translator#cloth}, {@link Cloth}, {@link ClothMesh}).
+     * <br>v4: the V2 space ({@link SpaceV2}: Unreal's axes, centimetres), rotators, transforms and attachments that follow the whole transform, for lights, effects,
+     * cloth, models, rigs, views and screen buffers ({@link Translator#lightV2} and the other methods with V2 in their names; the same objects as without it); scene
+     * queries ({@link Translator#sceneQueryV2}, {@link SceneQueryV2}); no limit of lights per translator (the player's light limit counts them).
      */
-    public static final int VERSION = 3;
+    public static final int VERSION = 4;
 
     /**
-     * The API versions this TMCGI provides: from the oldest it still supports to {@link #VERSION}: v1 to v3. As the API stays backward compatible the
+     * The API versions this TMCGI provides: from the oldest it still supports to {@link #VERSION}: v1 to v4. As the API stays backward compatible the
      * oldest normally stays v1; it moves up only if TMCGI ever has to drop an old version, and translators whose range ends before it are then inactive.
      * A translator is active when its range ({@link TmcgiRegistrar#translator(String, String)}) overlaps this one.
      */

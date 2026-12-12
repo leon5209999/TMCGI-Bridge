@@ -119,7 +119,23 @@ def clothTest = tasks.register('clothTest', JavaExec) {
     classpath = sourceSets.housingCheck.runtimeClasspath
     mainClass = 'dev.leon.tmcgiue.core.ClothTest'
 }
-tasks.named('check') { dependsOn clothTest }
+
+def apiV4Test = tasks.register('apiV4Test', JavaExec) {
+    group = 'verification'
+    description = 'Checks API v4: rotators, transforms, the two handles of one object, and attachments by the rules of Unreal.'
+    dependsOn housingCheckClasses
+    classpath = sourceSets.housingCheck.runtimeClasspath
+    mainClass = 'dev.leon.tmcgiue.core.ApiV4Test'
+}
+
+def sceneQueryTest = tasks.register('sceneQueryTest', JavaExec) {
+    group = 'verification'
+    description = 'Checks scene queries (API v4): their frames, the limits, and that every query gets its callback once.'
+    dependsOn housingCheckClasses
+    classpath = sourceSets.housingCheck.runtimeClasspath
+    mainClass = 'dev.leon.tmcgiue.core.SceneQueryTest'
+}
+tasks.named('check') { dependsOn clothTest, apiV4Test, sceneQueryTest }
 
 // common/ must stay Java 17 code (Minecraft 1.20.x runs on Java 17): compiled once more at release 17 by every build.
 def commonJava17Check = tasks.register('commonJava17Check', JavaCompile) {

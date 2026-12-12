@@ -303,6 +303,12 @@ public final class RigTest implements RigStore.Host {
     }
 
     @Override
+    public double[] entityPose(int entityId) {
+        double[] at = entities.get(entityId);
+        return at == null ? null : new double[]{at[0], at[1], at[2], at.length > 3 ? at[3] : 0};
+    }
+
+    @Override
     public boolean firstPersonBody(int entityId) {
         return entityId == firstPersonEntity;
     }

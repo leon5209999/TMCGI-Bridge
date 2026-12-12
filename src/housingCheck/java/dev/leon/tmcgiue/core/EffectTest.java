@@ -21,6 +21,8 @@ public final class EffectTest {
         check(flags == (EffectStore.FLAG_ACTIVE | EffectStore.FLAG_DEFINITION), "active with definition");
         check(frame.getShort() == 0, "no trigger yet");
         check(frame.getDouble() == 10 && frame.getDouble() == 64 && frame.getDouble() == -5, "position");
+        check(frame.getFloat() == 0 && frame.getFloat() == 0 && frame.getFloat() == 0 && frame.getFloat() == 1, "not turned");
+        check(frame.getFloat() == 1 && frame.getFloat() == 1 && frame.getFloat() == 1, "not scaled");
         check(frame.get() == 1, "one emitter");
         frame.getInt();
         check(frame.get() == 1, "additive");
@@ -93,6 +95,7 @@ public final class EffectTest {
             second.getDouble();
             double y = second.getDouble();
             second.getDouble();
+            second.position(second.position() + 7 * 4);
             if (y != 70) {
                 check((f & EffectStore.FLAG_DEFINITION) == 0, "the old effect: no definition");
                 continue;

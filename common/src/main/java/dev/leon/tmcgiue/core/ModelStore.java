@@ -1,9 +1,15 @@
 package dev.leon.tmcgiue.core;
 
+import dev.leon.tmcgiue.api.AttachmentRulesV2;
 import dev.leon.tmcgiue.api.Material;
 import dev.leon.tmcgiue.api.Mesh;
+import dev.leon.tmcgiue.api.MeshV2;
 import dev.leon.tmcgiue.api.Model;
+import dev.leon.tmcgiue.api.ModelV2;
 import dev.leon.tmcgiue.api.RigInstance;
+import dev.leon.tmcgiue.api.RigInstanceV2;
+import dev.leon.tmcgiue.api.RotatorV2;
+import dev.leon.tmcgiue.api.TransformV2;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -129,6 +135,11 @@ public final class ModelStore {
         return changedSurfaces.poll();
     }
 
+    /** The same model's V2 handle. */
+    public ModelV2 modelV2(String translator, String key) {
+        return ((ModelImpl) model(translator, key)).v2;
+    }
+
     /** The model of a translator's key, made when new. */
     public synchronized Model model(String translator, String key) {
         String full = translator + "\u0000" + key;
@@ -188,11 +199,12 @@ public final class ModelStore {
             if (!model.housing.visible || model.shapes == null || !active.test(model.translator)) {
                 continue;
             }
-            if (model.rig != null) {
+            Spatial.State at = model.housing.spatial.state;
+            if (at.binding().rig() != null || at.late()) {
                 // Placed after the rig instances (emitAttached), with this frame's pose.
                 continue;
             }
-            Position position = model.housing.position;
+            Position position = new Position(at.x(), at.y(), at.z());
             if (model.maxDistance > 0.0) {
                 double dx = position.x - cameraX, dy = position.y - cameraY, dz = position.z - cameraZ;
                 if (dx * dx + dy * dy + dz * dz > model.maxDistance * model.maxDistance) {
@@ -204,7 +216,7 @@ public final class ModelStore {
             matrix[12] = (float) (position.x - cameraX);
             matrix[13] = (float) (position.y - cameraY);
             matrix[14] = (float) (position.z - cameraZ);
-            float[] transform = model.housing.transform;
+            float[] transform = at.matrix();
             if (transform != null) {
                 multiply(matrix, transform, placedMatrix);
                 write(host, model, placedMatrix, false, count);
@@ -217,12 +229,17 @@ public final class ModelStore {
     }
 
     /**
-     * Render thread, once per frame after RigStore.emit: the shown models attached to a rig instance, placed with this frame's pose. Their lights follow (the
-     * housing's position is the model's origin in this frame).
+     * Render thread, once per frame after RigStore.emit: the shown models attached to a rig instance, and those attached to anything by the V2 rules, placed with
+     * this frame's pose. Their lights follow (the housing's position is the model's origin in this frame).
      */
     public void emitAttached(Host host, double cameraX, double cameraY, double cameraZ, Predicate<String> active) {
         for (ModelImpl model : models.values()) {
-            RigLink link = model.rig;
+            Spatial.State at = model.housing.spatial.state;
+            if (at.late()) {
+                emitLate(host, model, cameraX, cameraY, cameraZ, active);
+                continue;
+            }
+            RigStore.Attach link = at.binding().rig();
             if (link != null) {
                 // Not placed in this frame unless it is below (its lights are off meanwhile).
                 model.housing.placed = null;
@@ -230,7 +247,7 @@ public final class ModelStore {
             if (link == null || model.housing.removed || !model.housing.visible || model.shapes == null || !active.test(model.translator)) {
                 continue;
             }
-            if (!RigStore.INSTANCE.placement(link.attach(), link.offset(), cameraX, cameraY, cameraZ, matrix)) {
+            if (!RigStore.INSTANCE.placement(link, at.binding().offset(), cameraX, cameraY, cameraZ, matrix)) {
                 continue;
             }
             model.housing.placed = new Position(cameraX + matrix[12], cameraY + matrix[13], cameraZ + matrix[14]);
@@ -241,14 +258,30 @@ public final class ModelStore {
                 }
             }
             int[] count = stats.computeIfAbsent(model.translator, k -> new int[4]);
-            float[] transform = model.housing.transform;
+            float[] transform = at.matrix();
             if (transform != null) {
                 multiply(matrix, transform, placedMatrix);
-                write(host, model, placedMatrix, RigStore.INSTANCE.shadowOnly(link.attach()), count);
+                write(host, model, placedMatrix, RigStore.INSTANCE.shadowOnly(link), count);
             } else {
-                write(host, model, matrix, RigStore.INSTANCE.shadowOnly(link.attach()), count);
+                write(host, model, matrix, RigStore.INSTANCE.shadowOnly(link), count);
             }
         }
+    }
+
+    /** A model attached by the V2 rules (or just detached from them): at its whole world transform. */
+    private void emitLate(Host host, ModelImpl model, double cameraX, double cameraY, double cameraZ, Predicate<String> active) {
+        if (model.housing.removed || !model.housing.visible || model.shapes == null || !active.test(model.translator)) {
+            return;
+        }
+        Xf world = model.housing.world();
+        if (world == null) {
+            return;
+        }
+        double dx = world.mcX() - cameraX, dy = world.mcY() - cameraY, dz = world.mcZ() - cameraZ;
+        if (model.maxDistance > 0.0 && dx * dx + dy * dy + dz * dz > model.maxDistance * model.maxDistance) {
+            return;
+        }
+        write(host, model, world.toMatrix(cameraX, cameraY, cameraZ), model.housing.spatial.shadowOnly(), stats.computeIfAbsent(model.translator, k -> new int[4]));
     }
 
     /** One shown model's records at matrix (camera relative). shadowOnly: the camera's own entity in first person. */
@@ -283,10 +316,6 @@ public final class ModelStore {
                 count[3] += model.quads[i];
             }
         }
-    }
-
-    /** A model's attachment to a rig instance's socket or bone, and its matrix there (null: the identity). */
-    record RigLink(RigStore.Attach attach, float[] offset) {
     }
 
     /** What a translator's models are now (as of the last frame). */
@@ -348,27 +377,92 @@ public final class ModelStore {
 
     record Position(double x, double y, double z) {}
 
+    /** Where a model is in this frame as the old attachments see it: its origin, and its matrix about that (null: none). */
+    record Place(double x, double y, double z, float[] transform) {
+        /** A point of the model's space in the world (Minecraft's axes, blocks), through its matrix (translation included). */
+        double[] point(double ox, double oy, double oz) {
+            float[] t = transform;
+            if (t == null) {
+                return new double[] {x + ox, y + oy, z + oz};
+            }
+            return new double[] {
+                x + t[0] * ox + t[4] * oy + t[8] * oz + t[12],
+                y + t[1] * ox + t[5] * oy + t[9] * oz + t[13],
+                z + t[2] * ox + t[6] * oy + t[10] * oz + t[14]
+            };
+        }
+    }
+
     /** Shared with attached lights without keeping the model's mesh alive after removal. */
     static final class Housing {
         final String translator;
         final String key;
-        volatile Position position = new Position(0, 0, 0);
+        /** The model's place, matrix and attachment. */
+        final Spatial spatial;
         volatile boolean visible = true;
         volatile boolean removed;
         /** Where the model's origin was placed in the last frame while it is attached to a rig instance (null: it stands at position). */
         volatile Position placed;
-        /** Attached to a rig instance: its lights use placed, and are off while it is null. */
-        volatile boolean onRig;
+        // Render thread: the world transform of the frame worldFrame.
+        private long worldFrame = -1;
+        private Xf world;
         private int lights;
         private Boolean shadowOverride;
         private boolean warned;
         volatile boolean castsShadow = true;
-        /** Model.transform (column major 4 x 4, blocks, about the origin), or null for none. Lights attached to the model take their offset through it. */
-        volatile float[] transform;
 
         Housing(String translator, String key) {
             this.translator = translator;
             this.key = key;
+            this.spatial = new Spatial("model of translator " + translator + ": " + key, RotatorV2.ZERO, (state, poses) -> {
+                // The old attachment to a rig instance: the bone's point, then the matrix given there, then the model's own.
+                RigStore rigs = RigStore.INSTANCE;
+                float[] at = new float[16];
+                double[] camera = rigs.camera();
+                if (!rigs.placement(state.binding().rig(), state.binding().offset(), camera[0], camera[1], camera[2], at)) {
+                    return null;
+                }
+                float[] matrix = state.matrix();
+                if (matrix != null) {
+                    float[] out = new float[16];
+                    multiply(at, matrix, out);
+                    at = out;
+                }
+                return Xf.fromMatrix(at, 0, camera[0], camera[1], camera[2]);
+            });
+        }
+
+        /** Render thread: the model's whole world transform in this frame, or null when it is hidden, removed, or what it follows is not shown. */
+        Xf world() {
+            if (removed || !visible) {
+                return null;
+            }
+            long frame = RigStore.INSTANCE.frame();
+            Spatial.State state = spatial.state;
+            if (worldFrame != frame || (!state.late() && state.binding().free())) {
+                // In this order: a cycle asks for this one again meanwhile and gets null, which must not stay.
+                Xf now = spatial.world(RigStore.INSTANCE::entityPose, true);
+                world = now;
+                worldFrame = frame;
+            }
+            return world;
+        }
+
+        /** Render thread: where what is attached to the model by the old rules finds it, or null when it is not shown. */
+        Place place() {
+            if (removed || !visible) {
+                return null;
+            }
+            Spatial.State state = spatial.state;
+            if (state.late()) {
+                Xf now = world();
+                return now == null ? null : new Place(now.mcX(), now.mcY(), now.mcZ(), now.linear());
+            }
+            if (state.binding().rig() != null) {
+                Position at = placed;
+                return at == null ? null : new Place(at.x, at.y, at.z, state.matrix());
+            }
+            return new Place(state.x(), state.y(), state.z(), state.matrix());
         }
 
         synchronized void changeLights(int delta) {
@@ -405,6 +499,13 @@ public final class ModelStore {
         throw new IllegalArgumentException("Model must belong to translator " + translator);
     }
 
+    static Housing housing(String translator, ModelV2 model) {
+        if (model instanceof ModelImpl.V2 v2 && v2.model().translator.equals(translator)) {
+            return v2.model().housing;
+        }
+        throw new IllegalArgumentException("Model must belong to translator " + translator);
+    }
+
     private static final class ModelImpl implements Model {
         final String translator;
         final String key;
@@ -419,7 +520,7 @@ public final class ModelStore {
         volatile float lineWidth = 2.0f;
         volatile boolean through;
         volatile double maxDistance;
-        volatile RigLink rig;
+        final V2 v2 = new V2();
         private Mesh pending;
         // Render thread only.
         Mesh mesh;
@@ -455,7 +556,7 @@ public final class ModelStore {
 
         @Override
         public Model at(double x, double y, double z) {
-            housing.position = new Position(x, y, z);
+            housing.spatial.at(x, y, z);
             return this;
         }
 
@@ -516,8 +617,7 @@ public final class ModelStore {
         @Override
         public Model attachToRig(RigInstance instance, String socketOrBone, float[] matrix) {
             if (instance == null) {
-                rig = null;
-                housing.onRig = false;
+                housing.spatial.bind(Spatial.Binding.FREE);
                 housing.placed = null;
                 return this;
             }
@@ -525,15 +625,14 @@ public final class ModelStore {
                 throw new IllegalArgumentException("A matrix is float[16]");
             }
             RigStore.Attach attach = RigStore.attach(translator, instance, socketOrBone, 0.0, 0.0, 0.0);
-            rig = new RigLink(attach, matrix == null ? null : java.util.Arrays.copyOf(matrix, 16));
-            housing.onRig = true;
+            housing.spatial.bind(Spatial.Binding.rig(attach, matrix == null ? null : java.util.Arrays.copyOf(matrix, 16)));
             return this;
         }
 
         @Override
         public Model transform(float[] matrix) {
             if (matrix == null) {
-                housing.transform = null;
+                housing.spatial.matrix(null);
                 return this;
             }
             if (matrix.length < 16) {
@@ -544,7 +643,7 @@ public final class ModelStore {
                     throw new IllegalArgumentException("The matrix has a value that is not finite at " + i);
                 }
             }
-            housing.transform = java.util.Arrays.copyOf(matrix, 16);
+            housing.spatial.matrix(java.util.Arrays.copyOf(matrix, 16));
             return this;
         }
 
@@ -561,6 +660,131 @@ public final class ModelStore {
                 housing.removed = true;
                 INSTANCE.models.remove(translator + "\u0000" + key, this);
                 INSTANCE.removedQueue.add(this);
+            }
+        }
+
+        /** The same model in Unreal's axes and centimetres. */
+        final class V2 implements ModelV2 {
+            ModelImpl model() {
+                return ModelImpl.this;
+            }
+
+            @Override
+            public String key() {
+                return key;
+            }
+
+            @Override
+            public ModelV2 mesh(MeshV2 mesh) {
+                ModelImpl.this.mesh(MeshShapes.fromV2(mesh));
+                return this;
+            }
+
+            @Override
+            public ModelV2 transform(TransformV2 transform) {
+                housing.spatial.transform(transform, true);
+                return this;
+            }
+
+            @Override
+            public ModelV2 at(double x, double y, double z) {
+                housing.spatial.location(x, y, z, true);
+                return this;
+            }
+
+            @Override
+            public ModelV2 rotation(RotatorV2 rotation) {
+                housing.spatial.rotation(rotation, true);
+                return this;
+            }
+
+            @Override
+            public ModelV2 attachToEntity(int entityId, AttachmentRulesV2 rules, TransformV2 relative) {
+                housing.spatial.attachToEntity(entityId, rules, relative, true);
+                return this;
+            }
+
+            @Override
+            public ModelV2 attachToModel(ModelV2 model, AttachmentRulesV2 rules, TransformV2 relative) {
+                housing.spatial.attachToModel(ModelStore.housing(translator, model), rules, relative, true);
+                return this;
+            }
+
+            @Override
+            public ModelV2 attachToRig(RigInstanceV2 instance, String socketOrBone, AttachmentRulesV2 rules, TransformV2 relative) {
+                housing.spatial.attachToRig(RigStore.attach(translator, instance, socketOrBone), rules, relative, true);
+                return this;
+            }
+
+            @Override
+            public ModelV2 detach() {
+                housing.spatial.detach();
+                return this;
+            }
+
+            @Override
+            public ModelV2 material(Material material) {
+                ModelImpl.this.material(material);
+                return this;
+            }
+
+            @Override
+            public ModelV2 color(int argb) {
+                ModelImpl.this.color(argb);
+                return this;
+            }
+
+            @Override
+            public ModelV2 lighting(float lighting) {
+                ModelImpl.this.lighting(lighting);
+                return this;
+            }
+
+            @Override
+            public ModelV2 glassThickness(float centimetres) {
+                ModelImpl.this.glassThickness(centimetres / 100.0f);
+                return this;
+            }
+
+            @Override
+            public ModelV2 emissive(boolean emissive) {
+                ModelImpl.this.emissive(emissive);
+                return this;
+            }
+
+            @Override
+            public ModelV2 visible(boolean visible) {
+                ModelImpl.this.visible(visible);
+                return this;
+            }
+
+            @Override
+            public ModelV2 castShadow(boolean castShadow) {
+                ModelImpl.this.castShadow(castShadow);
+                return this;
+            }
+
+            @Override
+            public ModelV2 lineWidth(float pixels) {
+                ModelImpl.this.lineWidth(pixels);
+                return this;
+            }
+
+            @Override
+            public ModelV2 throughBlocks(boolean through) {
+                ModelImpl.this.throughBlocks(through);
+                return this;
+            }
+
+            @Override
+            public ModelV2 maxDistance(double centimetres) {
+                ModelImpl.this.maxDistance(centimetres / 100.0);
+                return this;
+            }
+
+            @Override
+            public void remove() {
+                ModelImpl.this.remove();
             }
         }
     }

@@ -1,15 +1,16 @@
 # Port status — Minecraft 1.20.1
 
-Stage: 5/6 Test (started; most checks not run yet)
+Stage: 4/6 Audit (API v4 and scene queries added and audited 2026-12-11: no gap; nothing of them tested in game)
 Release status: PREVIEW ONLY
-Build: tmcgi-ue-bridge-mc1.20.1-Beta0.3.0-patch2.jar (label set by the maintainer; handshake version 0.3.0, renderer 0.3.0 only; API v3), 2026-12-09
-Main Bridge source: the maintainer's tree, 2026-12-09 (Minecraft 26.3, Beta0.3.0-patch2, API v3). Ported before the main Bridge was published with this layout; to be recorded as a GitHub commit once it is.
-Checklist: CHECKLIST.md not built yet (skills/tmcgi-porting/reference/checklist.md).
+Build: none yet for Beta0.3.1 (handshake 0.3.1, renderer 0.3.1 up to before 0.3.2; API v4): compiled and unit tests passed 2026-12-11, no jar installed. Last installed: tmcgi-ue-bridge-mc1.20.1-Beta0.3.0-patch2.jar (macOS sha256 f45567b9…, Windows d85fdd67…), API v3.
+Main Bridge source: the maintainer's tree, 2026-12-11 (Minecraft 26.3, Beta0.3.1, handshake 0.3.1, API v4), ahead of GitHub's ca4b979. To do once it is published: compare with `main` and record its commit.
+Checklist: CHECKLIST.md — 414 rows; audit 414/414 (done 376, done differently 33, limitation 5, gap 0); tested macOS 0/414, Windows 0/414. On the 0.3.0-patch2 build 12 rows had passed on macOS; results do not carry over to a new build.
 
 ## Blocking official release
 - Untested: Minecraft window (shared frame) mode and switching modes; held items and blocks; enchantment glint (armour); fog in each biome kind; tinted blocks after the tint fix; pause with moving entities, hand and particles after the partial tick fix; `/tmcgi inspect` call list; Sodium 0.5 with the terrain drop; translators on this port; models that change by place with Create casings and with Continuity on Sodium + Indium (Continuity on Fabric's own renderer passed, below).
 - Windows: started, connected and the settings buttons checked; everything else not run there (Minecraft window mode with JNA shared memory and frame sharing never run).
-- CHECKLIST.md not built: build it from the main Bridge on GitHub once published, then audit and test every row on both platforms. Until then nothing beyond the rows below is known to work.
+- API v4 (V2 forms, attachments, scene queries): compiled and covered by unit tests of the shared code only; never run in game on this Minecraft.
+- CHECKLIST.md (414 rows): test every row on macOS and Windows (stage 5); none run on Beta0.3.1 yet.
 
 ## Traits (stage 1)
 | Trait | Value | Evidence |
@@ -35,7 +36,7 @@ All rows of the feature checklist are done or done differently, except:
 - Not needed: graphics backend notice (OpenGL only), unfocused frame rate limit (not in this Minecraft).
 
 ## API wiring (stage 4)
-API version from `common/` unchanged. Every `TranslatorRegistry` method called by the main Bridge is called by the port; `Translators.java` is identical. `CUSTOM_GEOMETRY` prefixes match the entity's or block entity's renderer class (buffer model; described in the translator skill). `/tmcgi inspect` lists drawing calls (added 2026-12-09, untested).
+API version from `common/` unchanged (v4). V2 forms and scene queries are shared code; the port gives them its partial tick, entity positions, body yaw, the two messages from the renderer and the two settings, as the main Bridge does (`ApiFrame`, `RendererMessages`, `TmcgiSettings`, `TmcgiTranslatorsScreen`). Every `TranslatorRegistry` method called by the main Bridge is called by the port; `Translators.java` is identical. `CUSTOM_GEOMETRY` prefixes match the entity's or block entity's renderer class (buffer model; described in the translator skill). `/tmcgi inspect` lists drawing calls (added 2026-12-09, untested).
 
 ## Names and compatibility (stage 4)
 - Glint texture sent under the renderer's name; Fabric convention tags v1 names; renderer's string-matched block names all exist.

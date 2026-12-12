@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "id": "tmcgi_ray_ring",
+  "version": "${version}",
+  "name": "TMCGI Ray Ring",
+  "description": "Minimal example of TMCGI's scene queries: a ring of rays around the player, with what they hit counted in the chat. Requires TMCGI API v4+ (TMCGI 0.3.1 or newer).",
+  "authors": ["Leon Li"],
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": { "tmcgi": ["dev.leon.tmcgi.rayring.RayRing"] },
+  "depends": { "fabricloader": ">=0.19.5", "minecraft": "~26.3", "java": ">=25", "fabric-api": "*" },
+  "suggests": { "tmcgi_ue_bridge": "*" }
+}

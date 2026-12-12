@@ -1,8 +1,14 @@
 package dev.leon.tmcgiue.core;
 
+import dev.leon.tmcgiue.api.AttachmentRulesV2;
 import dev.leon.tmcgiue.api.Effect;
+import dev.leon.tmcgiue.api.EffectV2;
 import dev.leon.tmcgiue.api.Model;
+import dev.leon.tmcgiue.api.ModelV2;
 import dev.leon.tmcgiue.api.RigInstance;
+import dev.leon.tmcgiue.api.RigInstanceV2;
+import dev.leon.tmcgiue.api.RotatorV2;
+import dev.leon.tmcgiue.api.TransformV2;
 
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
@@ -56,6 +62,15 @@ public final class EffectStore {
     }
 
     public Effect effect(String translator, String key) {
+        return impl(translator, key);
+    }
+
+    /** The same effect's V2 handle. */
+    public EffectV2 effectV2(String translator, String key) {
+        return impl(translator, key).v2;
+    }
+
+    private EffectImpl impl(String translator, String key) {
         return effects.computeIfAbsent(translator + "\u0000" + key, k -> new EffectImpl(translator, key, nextId.getAndIncrement()));
     }
 
@@ -65,20 +80,20 @@ public final class EffectStore {
     }
 
     /**
-     * The EFFECTS frame for this frame, or null when nothing has to be sent (no effects now, none last time, same connection). entityPosition: an entity's
-     * interpolated position by its id, or null when it is not loaded. texture: the renderer's texture id of a texture name (ModelStore's names), -1 when there is none
+     * The EFFECTS frame for this frame, or null when nothing has to be sent (no effects now, none last time, same connection). entityPose: an entity's
+     * interpolated position and body yaw (degrees; for what is attached by the V2 rules) by its id, or null when it is not loaded. texture: the renderer's texture id of a texture name (ModelStore's names), -1 when there is none
      * (yet). Render thread.
      */
-    public byte[] frame(double cameraX, double cameraY, double cameraZ, IntFunction<double[]> entityPosition, ToIntFunction<String> texture,
+    public byte[] frame(double cameraX, double cameraY, double cameraZ, IntFunction<double[]> entityPose, ToIntFunction<String> texture,
                         Predicate<String> active, int epoch) {
         frames++;
         boolean newConnection = epoch != sentEpoch;
         List<EffectImpl> placed = new ArrayList<>();
         for (EffectImpl effect : effects.values()) {
-            if (!active.test(effect.translator) || !effect.place(entityPosition)) {
+            if (!active.test(effect.translator) || (effect.world = effect.spatial.world(entityPose, false)) == null) {
                 continue;
             }
-            double dx = effect.px - cameraX, dy = effect.py - cameraY, dz = effect.pz - cameraZ;
+            double dx = effect.world.mcX() - cameraX, dy = effect.world.mcY() - cameraY, dz = effect.world.mcZ() - cameraZ;
             effect.distance = dx * dx + dy * dy + dz * dz;
             placed.add(effect);
         }
@@ -101,7 +116,7 @@ public final class EffectStore {
             // An effect that was left out (or not sent on this connection) gets its definition again: the renderer dropped it.
             byte[] definition = effect.definition(texture, newConnection || !effect.sentLastFrame, frames);
             definitions.add(definition);
-            size += 4 + 1 + 2 + 24 + (definition == null ? 0 : definition.length);
+            size += 4 + 1 + 2 + 24 + 7 * 4 + (definition == null ? 0 : definition.length);
         }
         for (EffectImpl effect : effects.values()) {
             effect.sentLastFrame = false;
@@ -118,7 +133,10 @@ public final class EffectStore {
             byte[] definition = definitions.get(i);
             buffer.putInt(effect.id).put((byte) ((effect.active ? FLAG_ACTIVE : 0) | (definition != null ? FLAG_DEFINITION : 0)))
                 .putShort((short) effect.triggers.get());
-            buffer.putDouble(effect.px).putDouble(effect.py).putDouble(effect.pz);
+            Xf at = effect.world;
+            buffer.putDouble(at.mcX()).putDouble(at.mcY()).putDouble(at.mcZ());
+            buffer.putFloat((float) at.qx()).putFloat((float) at.qy()).putFloat((float) at.qz()).putFloat((float) at.qw());
+            buffer.putFloat((float) at.sx()).putFloat((float) at.sy()).putFloat((float) at.sz());
             if (definition != null) {
                 buffer.put(definition);
             }
@@ -134,18 +152,13 @@ public final class EffectStore {
         return Float.isFinite(value) ? Math.max(min, Math.min(value, max)) : min;
     }
 
-    private record Attachment(int entity, ModelStore.Housing housing, RigStore.Attach rig, double dx, double dy, double dz) {
-        static final Attachment NONE = new Attachment(-1, null, null, 0, 0, 0);
-    }
-
     private final class EffectImpl implements Effect {
         final String translator;
         final String key;
         final int id;
-        volatile double x;
-        volatile double y;
-        volatile double z;
-        volatile Attachment attachment = Attachment.NONE;
+        /** Its transform and attachment. */
+        final Spatial spatial;
+        final V2 v2 = new V2();
         volatile boolean active = true;
         volatile LightSetting light;
         /** The culling box, blocks each way (Effect.reach). */
@@ -159,9 +172,7 @@ public final class EffectStore {
         final AtomicInteger version = new AtomicInteger(1);
         private final Map<String, EmitterImpl> emitters = new LinkedHashMap<>();
         // Render thread (frame).
-        double px;
-        double py;
-        double pz;
+        Xf world;
         double distance;
         boolean sentLastFrame;
         int sentVersion;
@@ -173,53 +184,7 @@ public final class EffectStore {
             this.translator = translator;
             this.key = key;
             this.id = id;
-        }
-
-        /** Where the effect is this frame (px, py, pz); false when it is off (its entity, model or rig instance not shown). */
-        boolean place(IntFunction<double[]> entityPosition) {
-            Attachment attachment = this.attachment;
-            if (attachment.rig != null) {
-                double[] at = RigStore.INSTANCE.point(attachment.rig);
-                if (at == null) {
-                    return false;
-                }
-                px = at[0];
-                py = at[1];
-                pz = at[2];
-            } else if (attachment.housing != null) {
-                ModelStore.Housing housing = attachment.housing;
-                if (housing.removed || !housing.visible) {
-                    return false;
-                }
-                ModelStore.Position position = housing.onRig ? housing.placed : housing.position;
-                if (position == null) {
-                    return false;
-                }
-                float[] t = housing.transform;
-                double ox = attachment.dx, oy = attachment.dy, oz = attachment.dz;
-                if (t != null) {
-                    px = position.x() + t[0] * ox + t[4] * oy + t[8] * oz + t[12];
-                    py = position.y() + t[1] * ox + t[5] * oy + t[9] * oz + t[13];
-                    pz = position.z() + t[2] * ox + t[6] * oy + t[10] * oz + t[14];
-                } else {
-                    px = position.x() + ox;
-                    py = position.y() + oy;
-                    pz = position.z() + oz;
-                }
-            } else if (attachment.entity != -1) {
-                double[] at = entityPosition.apply(attachment.entity);
-                if (at == null) {
-                    return false;
-                }
-                px = at[0] + attachment.dx;
-                py = at[1] + attachment.dy;
-                pz = at[2] + attachment.dz;
-            } else {
-                px = x;
-                py = y;
-                pz = z;
-            }
-            return true;
+            this.spatial = new Spatial("effect of translator " + translator + ": " + key, RotatorV2.ZERO, Spatial.placeOnly(false));
         }
 
         /**
@@ -289,32 +254,34 @@ public final class EffectStore {
 
         @Override
         public Effect at(double x, double y, double z) {
-            this.x = x;
-            this.y = y;
-            this.z = z;
+            spatial.at(x, y, z);
             return this;
         }
 
         @Override
         public Effect attachToEntity(int entityId, double dx, double dy, double dz) {
-            attachment = entityId == -1 ? Attachment.NONE : new Attachment(entityId, null, null, dx, dy, dz);
+            spatial.bind(Spatial.Binding.entity(entityId, dx, dy, dz));
             return this;
         }
 
         @Override
         public Effect attachToModel(Model model, double dx, double dy, double dz) {
-            attachment = model == null ? Attachment.NONE : new Attachment(-1, ModelStore.housing(translator, model), null, dx, dy, dz);
+            spatial.bind(model == null ? Spatial.Binding.FREE : Spatial.Binding.model(ModelStore.housing(translator, model), dx, dy, dz));
             return this;
         }
 
         @Override
         public Effect attachToRig(RigInstance instance, String socketOrBone, double dx, double dy, double dz) {
-            attachment = instance == null ? Attachment.NONE : new Attachment(-1, null, RigStore.attach(translator, instance, socketOrBone, dx, dy, dz), 0, 0, 0);
+            spatial.bind(instance == null ? Spatial.Binding.FREE : Spatial.Binding.rig(RigStore.attach(translator, instance, socketOrBone, dx, dy, dz), null));
             return this;
         }
 
         @Override
-        public synchronized Emitter emitter(String name) {
+        public Emitter emitter(String name) {
+            return emitterImpl(name);
+        }
+
+        synchronized EmitterImpl emitterImpl(String name) {
             if (name == null) {
                 throw new IllegalArgumentException("An emitter needs a name");
             }
@@ -404,6 +371,120 @@ public final class EffectStore {
         public Effect removeLight() {
             return setLight(null);
         }
+
+        /** The same effect in Unreal's axes and centimetres. */
+        final class V2 implements EffectV2 {
+            @Override
+            public String key() {
+                return key;
+            }
+
+            @Override
+            public EffectV2 transform(TransformV2 transform) {
+                spatial.transform(transform, false);
+                return this;
+            }
+
+            @Override
+            public EffectV2 at(double x, double y, double z) {
+                spatial.location(x, y, z, false);
+                return this;
+            }
+
+            @Override
+            public EffectV2 rotation(RotatorV2 rotation) {
+                spatial.rotation(rotation, false);
+                return this;
+            }
+
+            @Override
+            public EffectV2 attachToEntity(int entityId, AttachmentRulesV2 rules, TransformV2 relative) {
+                spatial.attachToEntity(entityId, rules, relative, false);
+                return this;
+            }
+
+            @Override
+            public EffectV2 attachToModel(ModelV2 model, AttachmentRulesV2 rules, TransformV2 relative) {
+                spatial.attachToModel(ModelStore.housing(translator, model), rules, relative, false);
+                return this;
+            }
+
+            @Override
+            public EffectV2 attachToRig(RigInstanceV2 instance, String socketOrBone, AttachmentRulesV2 rules, TransformV2 relative) {
+                spatial.attachToRig(RigStore.attach(translator, instance, socketOrBone), rules, relative, false);
+                return this;
+            }
+
+            @Override
+            public EffectV2 detach() {
+                spatial.detach();
+                return this;
+            }
+
+            @Override
+            public EmitterV2 emitter(String name) {
+                return emitterImpl(name).v2;
+            }
+
+            @Override
+            public EffectV2 removeEmitter(String name) {
+                EffectImpl.this.removeEmitter(name);
+                return this;
+            }
+
+            @Override
+            public EffectV2 active(boolean active) {
+                EffectImpl.this.active(active);
+                return this;
+            }
+
+            @Override
+            public EffectV2 trigger() {
+                EffectImpl.this.trigger();
+                return this;
+            }
+
+            @Override
+            public EffectV2 reach(float centimetres) {
+                EffectImpl.this.reach(centimetres / 100.0f);
+                return this;
+            }
+
+            @Override
+            public EffectV2 light(float r, float g, float b, float brightness, float radius) {
+                EffectImpl.this.light(r, g, b, brightness, radius / 100.0f);
+                return this;
+            }
+
+            @Override
+            public EffectV2 lightFlash(float seconds) {
+                EffectImpl.this.lightFlash(seconds);
+                return this;
+            }
+
+            @Override
+            public EffectV2 lightFlicker(float amount) {
+                EffectImpl.this.lightFlicker(amount);
+                return this;
+            }
+
+            @Override
+            public EffectV2 lightShadows(boolean shadows) {
+                EffectImpl.this.lightShadows(shadows);
+                return this;
+            }
+
+            @Override
+            public EffectV2 removeLight() {
+                EffectImpl.this.removeLight();
+                return this;
+            }
+
+            @Override
+            public void remove() {
+                EffectImpl.this.remove();
+            }
+        }
     }
 
     /** One emitter; its modules as float4s (see the class comment). */
@@ -424,6 +505,7 @@ public final class EffectStore {
         private int length;
         private int modules;
         private boolean full;
+        final V2 v2 = new V2();
 
         EmitterImpl(EffectImpl effect, String name, int id) {
             this.effect = effect;
@@ -703,6 +785,214 @@ public final class EffectStore {
                 changed();
             }
             return this;
+        }
+
+        private static float[] blocks(float[] centimetres) {
+            if (centimetres == null) {
+                return null;
+            }
+            float[] out = new float[centimetres.length];
+            for (int i = 0; i < out.length; i++) {
+                out[i] = centimetres[i] / 100.0f;
+            }
+            return out;
+        }
+
+        /**
+         * The same emitter in Unreal's axes and centimetres. The modules are kept in blocks and Minecraft's axes: y and z change places, and a vortex keeps its
+         * strength (the same turning seen from its axis's tip).
+         */
+        final class V2 implements EffectV2.EmitterV2 {
+            @Override
+            public String name() {
+                return name;
+            }
+
+            @Override
+            public EffectV2.EmitterV2 rate(float perSecond) {
+                EmitterImpl.this.rate(perSecond);
+                return this;
+            }
+
+            @Override
+            public EffectV2.EmitterV2 burst(int count) {
+                EmitterImpl.this.burst(count);
+                return this;
+            }
+
+            @Override
+            public EffectV2.EmitterV2 lifetime(float min, float max) {
+                EmitterImpl.this.lifetime(min, max);
+                return this;
+            }
+
+            @Override
+            public EffectV2.EmitterV2 sphere(float radius, boolean surfaceOnly) {
+                EmitterImpl.this.sphere(radius / 100.0f, surfaceOnly);
+                return this;
+            }
+
+            @Override
+            public EffectV2.EmitterV2 box(float halfX, float halfY, float halfZ) {
+                EmitterImpl.this.box(halfX / 100.0f, halfZ / 100.0f, halfY / 100.0f);
+                return this;
+            }
+
+            @Override
+            public EffectV2.EmitterV2 velocityCone(float axisX, float axisY, float axisZ, float halfAngleDegrees, float minSpeed, float maxSpeed) {
+                EmitterImpl.this.velocityCone(axisX, axisZ, axisY, halfAngleDegrees, minSpeed / 100.0f, maxSpeed / 100.0f);
+                return this;
+            }
+
+            @Override
+            public EffectV2.EmitterV2 velocityOutward(float minSpeed, float maxSpeed) {
+                EmitterImpl.this.velocityOutward(minSpeed / 100.0f, maxSpeed / 100.0f);
+                return this;
+            }
+
+            @Override
+            public EffectV2.EmitterV2 size(float min, float max, float aspect) {
+                EmitterImpl.this.size(min / 100.0f, max / 100.0f, aspect);
+                return this;
+            }
+
+            @Override
+            public EffectV2.EmitterV2 color(float r, float g, float b, float a) {
+                EmitterImpl.this.color(r, g, b, a);
+                return this;
+            }
+
+            @Override
+            public EffectV2.EmitterV2 color(float r1, float g1, float b1, float a1, float r2, float g2, float b2, float a2) {
+                EmitterImpl.this.color(r1, g1, b1, a1, r2, g2, b2, a2);
+                return this;
+            }
+
+            @Override
+            public EffectV2.EmitterV2 rotation(float minDegrees, float maxDegrees) {
+                EmitterImpl.this.rotation(minDegrees, maxDegrees);
+                return this;
+            }
+
+            @Override
+            public EffectV2.EmitterV2 subUvFrame(int min, int max) {
+                EmitterImpl.this.subUvFrame(min, max);
+                return this;
+            }
+
+            @Override
+            public EffectV2.EmitterV2 acceleration(float x, float y, float z) {
+                EmitterImpl.this.acceleration(x / 100.0f, z / 100.0f, y / 100.0f);
+                return this;
+            }
+
+            @Override
+            public EffectV2.EmitterV2 drag(float perSecond) {
+                EmitterImpl.this.drag(perSecond);
+                return this;
+            }
+
+            @Override
+            public EffectV2.EmitterV2 colorOverLife(float r1, float g1, float b1, float a1, float r2, float g2, float b2, float a2) {
+                EmitterImpl.this.colorOverLife(r1, g1, b1, a1, r2, g2, b2, a2);
+                return this;
+            }
+
+            @Override
+            public EffectV2.EmitterV2 sizeOverLife(float atBirth, float atDeath, float aspect) {
+                EmitterImpl.this.sizeOverLife(atBirth / 100.0f, atDeath / 100.0f, aspect);
+                return this;
+            }
+
+            @Override
+            public EffectV2.EmitterV2 spin(float degreesPerSecond) {
+                EmitterImpl.this.spin(degreesPerSecond);
+                return this;
+            }
+
+            @Override
+            public EffectV2.EmitterV2 vortex(float axisX, float axisY, float axisZ, float strength) {
+                EmitterImpl.this.vortex(axisX, axisZ, axisY, strength);
+                return this;
+            }
+
+            @Override
+            public EffectV2.EmitterV2 attractor(float x, float y, float z, float strength, float radius) {
+                EmitterImpl.this.attractor(x / 100.0f, z / 100.0f, y / 100.0f, strength / 100.0f, radius / 100.0f);
+                return this;
+            }
+
+            @Override
+            public EffectV2.EmitterV2 colorCurve(float[] times, float[] rgba) {
+                EmitterImpl.this.colorCurve(times, rgba);
+                return this;
+            }
+
+            @Override
+            public EffectV2.EmitterV2 sizeCurve(float[] times, float[] sizes, float aspect) {
+                EmitterImpl.this.sizeCurve(times, blocks(sizes), aspect);
+                return this;
+            }
+
+            @Override
+            public EffectV2.EmitterV2 subUvPlay(float framesPerSecond, boolean loop) {
+                EmitterImpl.this.subUvPlay(framesPerSecond, loop);
+                return this;
+            }
+
+            @Override
+            public EffectV2.EmitterV2 subUvOverLife() {
+                EmitterImpl.this.subUvOverLife();
+                return this;
+            }
+
+            @Override
+            public EffectV2.EmitterV2 collide(float bounce, float friction, boolean killOnHit) {
+                EmitterImpl.this.collide(bounce, friction, killOnHit);
+                return this;
+            }
+
+            @Override
+            public EffectV2.EmitterV2 sprite(int texture) {
+                EmitterImpl.this.sprite(texture);
+                return this;
+            }
+
+            @Override
+            public EffectV2.EmitterV2 ribbon(int texture) {
+                EmitterImpl.this.ribbon(texture);
+                return this;
+            }
+
+            @Override
+            public EffectV2.EmitterV2 subUv(int columns, int rows) {
+                EmitterImpl.this.subUv(columns, rows);
+                return this;
+            }
+
+            @Override
+            public EffectV2.EmitterV2 worldSpace(boolean worldSpace) {
+                EmitterImpl.this.worldSpace(worldSpace);
+                return this;
+            }
+
+            @Override
+            public EffectV2.EmitterV2 blend(Effect.Blend blend) {
+                EmitterImpl.this.blend(blend);
+                return this;
+            }
+
+            @Override
+            public EffectV2.EmitterV2 softEdge(float centimetres) {
+                EmitterImpl.this.softEdge(centimetres / 100.0f);
+                return this;
+            }
+
+            @Override
+            public EffectV2.EmitterV2 clear() {
+                EmitterImpl.this.clear();
+                return this;
+            }
         }
     }
 }

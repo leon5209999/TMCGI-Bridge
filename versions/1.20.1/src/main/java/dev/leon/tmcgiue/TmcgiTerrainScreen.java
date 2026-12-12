@@ -93,7 +93,7 @@ final class TmcgiTerrainScreen extends TmcgiOptionsScreen {
     }
 
     /** A whole number from min to max in steps, with its text key (option.x shows the number, option.x.tooltip explains it). The renderer is told while it moves. */
-    private static final class IntSlider extends AbstractSliderButton {
+    static final class IntSlider extends AbstractSliderButton {
         private final String key;
         private final int min;
         private final int max;

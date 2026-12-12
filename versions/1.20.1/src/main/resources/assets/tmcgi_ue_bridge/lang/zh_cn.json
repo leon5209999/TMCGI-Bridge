@@ -66,14 +66,14 @@
   "tmcgi_ue_bridge.option.blockLightIntensity": "方块光强度：%s",
   "tmcgi_ue_bridge.option.blockLightIntensity.tooltip": "所有方块光源（火把、萤石、灯笼等）亮度的整体倍率。\n应用全局预设时会重置为默认值。\n范围：0.02x 至 2.00x。默认：0.02x。\n离开 TMCGI 设置页时，渲染器会自动重启以应用。",
   "tmcgi_ue_bridge.option.lightLimit": "光源数量限制",
-  "tmcgi_ue_bridge.option.lightLimit.tooltip": "限制作为真实光源渲染的方块光源数量，以及其中投射阴影的数量。\n· 开：按下方滑块限制，仅距离最近的光源生效。\n· 关：不限制，所有方块光源均发光并投射阴影。\nMegaLights 与传统光照均适用。\n默认：开。\n离开 TMCGI 设置页时，渲染器会自动重启以应用。",
+  "tmcgi_ue_bridge.option.lightLimit.tooltip": "限制作为真实光源渲染的方块光源和翻译器光源的数量，以及其中投射阴影的数量。两者共用同一组上限。\n· 开：按下方滑块限制，仅距离最近的光源生效。\n· 关：不限制，所有方块光源均发光并投射阴影，翻译器光源按其自身设定。\nMegaLights 与传统光照均适用。\n默认：开。\n离开 TMCGI 设置页时，渲染器会自动重启以应用。",
   "tmcgi_ue_bridge.option.lightLimitCount": "光源数量：%s",
-  "tmcgi_ue_bridge.option.lightLimitCount.tooltip": "作为真实光源渲染的方块光源数量上限，按距离由近及远选取。\n范围：8 至 4096。默认：256。\n立即生效。",
+  "tmcgi_ue_bridge.option.lightLimitCount.tooltip": "作为真实光源渲染的方块光源与翻译器光源的总数上限，按距离由近及远选取。\n范围：8 至 4096。默认：256。\n立即生效。",
   "tmcgi_ue_bridge.option.lightShadowCount": "投射阴影的光源：%s",
   "tmcgi_ue_bridge.option.lightShadowCount.tooltip": "上述光源中，距离最近的多少个投射阴影。不投射阴影的光源会穿透墙壁照明；数量越多，Lumen 表面缓存的光照更新越慢。\n范围：0 至 4096，且不超过光源数量。默认：64。\n立即生效。",
   "tmcgi_ue_bridge.option.lightShadowDistance": "阴影剔除距离：%s",
   "tmcgi_ue_bridge.option.lightShadowDistance.any": "不限",
-  "tmcgi_ue_bridge.option.lightShadowDistance.tooltip": "超过此距离的方块光源不投射阴影。MegaLights 与传统光照均适用。\n范围：8 至 256 格，或不限。默认：48 格。\n立即生效。",
+  "tmcgi_ue_bridge.option.lightShadowDistance.tooltip": "超过此距离的方块光源和翻译器光源不投射阴影。MegaLights 与传统光照均适用。\n范围：8 至 256 格，或不限。默认：48 格。\n立即生效。",
   "tmcgi_ue_bridge.option.waitForRenderer": "帧同步",
   "tmcgi_ue_bridge.option.waitForRenderer.tooltip": "Minecraft 与渲染器之间的帧同步方式。\n· 全阻塞：双方逐帧等待对方。画面延迟最低（落后 1 帧），帧率较低。\n· 半阻塞：允许多一帧同时处理，渲染器各阶段可并行工作。帧率更高，画面落后 2 帧。\n· 关：双方各自运行，互不等待。Minecraft 窗口下，Minecraft 帧率最高为渲染器出图速度的 2 倍（不低于 30）；Unreal Engine 窗口下，Minecraft 不受限制。\n在 Unreal Engine 窗口下，同步的是视角数据而非画面。\n默认：半阻塞。\n立即生效。",
   "tmcgi_ue_bridge.option.waitForRenderer.off": "关",
@@ -220,5 +220,9 @@
   "tmcgi_ue_bridge.toast.version.title": "TMCGI：模组与渲染器版本不兼容",
   "tmcgi_ue_bridge.toast.version.mod": "模组版本 %s，渲染器 %s 只支持 %s 到 %s 以下的模组。请更新到配套的版本。",
   "tmcgi_ue_bridge.toast.version.renderer": "渲染器版本 %s，模组 %s 只支持 %s 到 %s 以下的渲染器。请更新到配套的版本。",
-  "tmcgi_ue_bridge.translators.state.outdated": "翻译器过旧，不适用于此 TMCGI"
+  "tmcgi_ue_bridge.translators.state.outdated": "翻译器过旧，不适用于此 TMCGI",
+  "tmcgi_ue_bridge.option.sceneQueries": "场景查询",
+  "tmcgi_ue_bridge.option.sceneQueries.tooltip": "允许翻译器在渲染器的场景里追踪射线、采样距离场。关掉后翻译器会得知此功能不可用。",
+  "tmcgi_ue_bridge.option.sceneQueryBudget": "场景查询预算：每帧 %sk 段",
+  "tmcgi_ue_bridge.option.sceneQueryBudget.tooltip": "每帧为所有翻译器合计最多追踪的射线段数，超出的排到后面的帧。调高后，有翻译器使用时占用更多显卡时间。"
 }

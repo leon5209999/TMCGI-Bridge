@@ -1,6 +1,17 @@
 package dev.leon.tmcgiue.core;
 
+import dev.leon.tmcgiue.api.AttachmentRulesV2;
+import dev.leon.tmcgiue.api.Model;
+import dev.leon.tmcgiue.api.ModelV2;
+import dev.leon.tmcgiue.api.RigInstance;
+import dev.leon.tmcgiue.api.RigInstanceV2;
+import dev.leon.tmcgiue.api.RotatorV2;
+import dev.leon.tmcgiue.api.ScreenBuffer;
+import dev.leon.tmcgiue.api.ScreenBufferV2;
+import dev.leon.tmcgiue.api.TransformV2;
 import dev.leon.tmcgiue.api.View;
+import dev.leon.tmcgiue.api.ViewFilter;
+import dev.leon.tmcgiue.api.ViewV2;
 
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
@@ -10,6 +21,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.IntFunction;
 import java.util.function.Predicate;
 
 /**
@@ -29,9 +41,19 @@ public final class ViewStore {
     private ViewStore() {
     }
 
+    /** The old handle of a key's view. One made by it looks south at first (Minecraft's yaw 0), one made by viewV2 as TransformV2.IDENTITY does. */
     public View view(String translator, String key) {
+        return impl(translator, key, RotatorV2.of(0, 90, 0));
+    }
+
+    /** The same view's V2 handle. */
+    public ViewV2 viewV2(String translator, String key) {
+        return impl(translator, key, RotatorV2.ZERO).v2;
+    }
+
+    private ViewImpl impl(String translator, String key, RotatorV2 start) {
         return views.computeIfAbsent(translator + "\u0000" + key, k -> {
-            ViewImpl view = new ViewImpl(translator, key, nextId.getAndIncrement());
+            ViewImpl view = new ViewImpl(translator, key, nextId.getAndIncrement(), start);
             byId.put(view.id, view);
             dirty = true;
             return view;
@@ -44,12 +66,21 @@ public final class ViewStore {
     /**
      * The screen buffer of a key (API v2): a view whose picture is read from the main picture instead of a camera of its own. Its keys are apart from the views'.
      */
-    public dev.leon.tmcgiue.api.ScreenBuffer screenBuffer(String translator, String key, dev.leon.tmcgiue.api.ScreenBuffer.Kind kind) {
+    public ScreenBuffer screenBuffer(String translator, String key, ScreenBuffer.Kind kind) {
+        return screen(translator, key, kind);
+    }
+
+    /** The same buffer's V2 handle. */
+    public ScreenBufferV2 screenBufferV2(String translator, String key, ScreenBuffer.Kind kind) {
+        return screen(translator, key, kind).v2;
+    }
+
+    private ScreenImpl screen(String translator, String key, ScreenBuffer.Kind kind) {
         if (key == null || kind == null) {
             throw new IllegalArgumentException("A screen buffer needs a key and a kind");
         }
         ViewImpl view = views.computeIfAbsent(translator + "\u0000\u0000screen\u0000" + key, k -> {
-            ViewImpl made = new ViewImpl(translator, key, nextId.getAndIncrement());
+            ViewImpl made = new ViewImpl(translator, key, nextId.getAndIncrement(), RotatorV2.ZERO);
             made.width = 256;
             made.height = 144;
             made.rate = 30.0f;
@@ -101,14 +132,28 @@ public final class ViewStore {
         return "tmcgi:view/" + id;
     }
 
-    /** The VIEWS frame, or null when nothing changed since the last one on this connection. Views of inactive translators are left out (removed in the renderer). */
-    public byte[] frame(Predicate<String> active, int epoch) {
+    /**
+     * The VIEWS frame, or null when nothing changed since the last one on this connection. Views of inactive translators are left out (removed in the renderer); one
+     * whose attach point is not shown keeps its last picture (rate 0). entityPose: an entity's interpolated x, y, z and body yaw (degrees) by its id, or null when it
+     * is not loaded. Render thread.
+     */
+    public byte[] frame(IntFunction<double[]> entityPose, Predicate<String> active, int epoch) {
         StringBuilder activeKey = new StringBuilder();
         List<ViewImpl> sent = new ArrayList<>();
         for (ViewImpl view : views.values()) {
             if (active.test(view.translator)) {
                 sent.add(view);
                 activeKey.append(view.id).append(',');
+                if (view.source == SOURCE_CAMERA) {
+                    // An attached camera moves without a call on the view.
+                    Xf world = view.spatial.world(entityPose, false);
+                    boolean there = world != null;
+                    if (there != view.there || (there && !world.equals(view.world))) {
+                        view.there = there;
+                        view.world = there ? world : view.world;
+                        dirty = true;
+                    }
+                }
             }
         }
         // A translator paused or switched back on changes the list without a call on a view.
@@ -133,7 +178,7 @@ public final class ViewStore {
                 size += 2 + name.length + 1;
             }
             names.add(encoded);
-            size += 4 + 2 + 2 + 4 + 24 + 16 + 2;
+            size += 4 + 2 + 2 + 4 + 24 + 20 + 2;
         }
         for (ViewImpl view : sent) {
             size += 1 + 4 + 4 + 4 * view.filterIds.length;
@@ -156,8 +201,10 @@ public final class ViewStore {
         buffer.putShort((short) sent.size());
         for (int v = 0; v < sent.size(); v++) {
             ViewImpl view = sent.get(v);
-            buffer.putInt(view.id).putShort((short) view.width).putShort((short) view.height).putFloat(view.paused ? 0.0f : view.rate);
-            buffer.putDouble(view.x).putDouble(view.y).putDouble(view.z).putFloat(view.yaw).putFloat(view.pitch).putFloat(view.roll).putFloat(view.fov);
+            buffer.putInt(view.id).putShort((short) view.width).putShort((short) view.height).putFloat(view.paused || !view.there ? 0.0f : view.rate);
+            Xf at = view.world;
+            buffer.putDouble(at.mcX()).putDouble(at.mcY()).putDouble(at.mcZ());
+            buffer.putFloat((float) at.qx()).putFloat((float) at.qy()).putFloat((float) at.qz()).putFloat((float) at.qw()).putFloat(view.fov);
             byte[][] encoded = names.get(v);
             buffer.putShort((short) encoded.length);
             for (byte[] name : encoded) {
@@ -198,12 +245,12 @@ public final class ViewStore {
         final String translator;
         final String key;
         final int id;
-        volatile double x;
-        volatile double y;
-        volatile double z;
-        volatile float yaw;
-        volatile float pitch;
-        volatile float roll;
+        /** The camera's transform and attachment (there are no old attachments of views). */
+        final Spatial spatial;
+        final V2 v2 = new V2();
+        // Render thread: the camera as last sent, and whether its attach point is shown.
+        Xf world = Xf.IDENTITY;
+        boolean there = true;
         volatile float fov = 70.0f;
         volatile int width = 256;
         volatile int height = 256;
@@ -224,11 +271,12 @@ public final class ViewStore {
         String mapKey;
         final ScreenImpl screen = new ScreenImpl(this);
 
-        ViewImpl(String translator, String key, int id) {
+        ViewImpl(String translator, String key, int id, RotatorV2 start) {
             this.translator = translator;
             this.key = key;
             this.id = id;
             this.mapKey = translator + "\u0000" + key;
+            this.spatial = new Spatial("view of translator " + translator + ": " + key, start, (state, poses) -> null);
         }
 
         @Override
@@ -238,12 +286,9 @@ public final class ViewStore {
 
         @Override
         public View camera(double x, double y, double z, float yaw, float pitch, float roll) {
-            this.x = x;
-            this.y = y;
-            this.z = z;
-            this.yaw = yaw;
-            this.pitch = pitch;
-            this.roll = roll;
+            spatial.at(x, y, z);
+            // Minecraft's yaw and pitch, and a roll about where the camera looks.
+            spatial.turn(Xf.at(0, 0, 0, RotatorV2.of(Float.isFinite(pitch) ? -pitch : 0, Float.isFinite(yaw) ? yaw + 90.0 : 90.0, Float.isFinite(roll) ? roll : 0)));
             dirty = true;
             return this;
         }
@@ -335,11 +380,106 @@ public final class ViewStore {
                 dirty = true;
             }
         }
+
+        /** The same view in Unreal's axes and centimetres. Where the camera is, is looked at by every frame. */
+        final class V2 implements ViewV2 {
+            @Override
+            public String key() {
+                return key;
+            }
+
+            @Override
+            public ViewV2 camera(TransformV2 camera) {
+                spatial.transform(camera, false);
+                return this;
+            }
+
+            @Override
+            public ViewV2 camera(double x, double y, double z, RotatorV2 rotation) {
+                return camera(TransformV2.of(x, y, z, rotation));
+            }
+
+            @Override
+            public ViewV2 attachToEntity(int entityId, AttachmentRulesV2 rules, TransformV2 relative) {
+                spatial.attachToEntity(entityId, rules, relative, false);
+                return this;
+            }
+
+            @Override
+            public ViewV2 attachToModel(ModelV2 model, AttachmentRulesV2 rules, TransformV2 relative) {
+                spatial.attachToModel(ModelStore.housing(translator, model), rules, relative, false);
+                return this;
+            }
+
+            @Override
+            public ViewV2 attachToRig(RigInstanceV2 instance, String socketOrBone, AttachmentRulesV2 rules, TransformV2 relative) {
+                spatial.attachToRig(RigStore.attach(translator, instance, socketOrBone), rules, relative, false);
+                return this;
+            }
+
+            @Override
+            public ViewV2 detach() {
+                spatial.detach();
+                return this;
+            }
+
+            @Override
+            public ViewV2 feature(String name, boolean on) {
+                ViewImpl.this.feature(name, on);
+                return this;
+            }
+
+            @Override
+            public ViewV2 filter(ViewFilter filter) {
+                ViewImpl.this.filter(filter);
+                return this;
+            }
+
+            @Override
+            public ViewV2 fov(float degrees) {
+                ViewImpl.this.fov(degrees);
+                return this;
+            }
+
+            @Override
+            public ViewV2 size(int width, int height) {
+                ViewImpl.this.size(width, height);
+                return this;
+            }
+
+            @Override
+            public ViewV2 rate(float perSecond) {
+                ViewImpl.this.rate(perSecond);
+                return this;
+            }
+
+            @Override
+            public ViewV2 paused(boolean paused) {
+                ViewImpl.this.paused(paused);
+                return this;
+            }
+
+            @Override
+            public String textureId() {
+                return ViewImpl.this.textureId();
+            }
+
+            @Override
+            public long pictures() {
+                return pictures;
+            }
+
+            @Override
+            public void remove() {
+                ViewImpl.this.remove();
+            }
+        }
     }
 
     /** A screen buffer: the API side of a view whose source is the main picture. */
     private final class ScreenImpl implements dev.leon.tmcgiue.api.ScreenBuffer {
         private final ViewImpl view;
+        final V2 v2 = new V2();
 
         ScreenImpl(ViewImpl view) {
             this.view = view;
@@ -442,6 +582,88 @@ public final class ViewStore {
         @Override
         public void remove() {
             view.remove();
+        }
+
+        /** The same buffer with its far distance in centimetres. */
+        final class V2 implements ScreenBufferV2 {
+            @Override
+            public String key() {
+                return view.key;
+            }
+
+            @Override
+            public ScreenBuffer.Kind kind() {
+                return ScreenImpl.this.kind();
+            }
+
+            @Override
+            public ScreenBufferV2 size(int width, int height) {
+                ScreenImpl.this.size(width, height);
+                return this;
+            }
+
+            @Override
+            public ScreenBufferV2 rate(float perSecond) {
+                ScreenImpl.this.rate(perSecond);
+                return this;
+            }
+
+            @Override
+            public ScreenBufferV2 paused(boolean paused) {
+                ScreenImpl.this.paused(paused);
+                return this;
+            }
+
+            @Override
+            public ScreenBufferV2 far(float centimetres) {
+                ScreenImpl.this.far(centimetres / 100.0f);
+                return this;
+            }
+
+            @Override
+            public ScreenBufferV2 throughWalls(boolean through) {
+                ScreenImpl.this.throughWalls(through);
+                return this;
+            }
+
+            @Override
+            public ScreenBufferV2 mark(int entityId, int value) {
+                ScreenImpl.this.mark(entityId, value);
+                return this;
+            }
+
+            @Override
+            public ScreenBufferV2 mark(Model model, int value) {
+                ScreenImpl.this.mark(model, value);
+                return this;
+            }
+
+            @Override
+            public ScreenBufferV2 mark(RigInstance instance, int value) {
+                ScreenImpl.this.mark(instance, value);
+                return this;
+            }
+
+            @Override
+            public ScreenBufferV2 clearMarks() {
+                ScreenImpl.this.clearMarks();
+                return this;
+            }
+
+            @Override
+            public String textureId() {
+                return view.textureId();
+            }
+
+            @Override
+            public long pictures() {
+                return view.pictures;
+            }
+
+            @Override
+            public void remove() {
+                view.remove();
+            }
         }
     }
 }

@@ -160,6 +160,60 @@ public interface Translator {
     /** A lightning flash in the renderer's sky at a place (blocks). Light only: no bolt entity and no thunder (the sound is Minecraft's; play it yourself if wanted). */
     void lightning(double x, double y, double z);
 
+    /**
+     * The light of this key in the V2 space (see {@link LightV2}), made when it does not exist yet. It is the same light as {@link #light} of the same key: one
+     * light with two handles, where what was set last counts, through either. Removing it through one removes it for both. The same goes for every method below and
+     * the one of its name without V2.
+     *
+     * <p>Attached through the old handle an object follows the place only, as before API v4; attached through the V2 one it follows the whole transform. The last
+     * attachment counts.
+     *
+     * @since API v4 (declare "v4+": on a TMCGI with an older API this method does not exist)
+     */
+    LightV2 lightV2(String key);
+
+    /** The particle effect of this key in the V2 space: the same object as {@link #effect} of the key (see {@link #lightV2}). @since API v4 */
+    EffectV2 effectV2(String key);
+
+    /** The cloth of this key in the V2 space: the same object as {@link #cloth} of the key (see {@link #lightV2}). @since API v4 */
+    ClothV2 clothV2(String key);
+
+    /** The model of this key in the V2 space: the same object as {@link #model} of the key (see {@link #lightV2}). @since API v4 */
+    ModelV2 modelV2(String key);
+
+    /** The rig of this key in the V2 space: the same object as {@link #rig} of the key (see {@link #lightV2}). @since API v4 */
+    RigV2 rigV2(String key);
+
+    /**
+     * The rig instance of this key in the V2 space: the same object as {@link #rigInstance} of the key (see {@link #lightV2}). An existing instance keeps its rig.
+     *
+     * @throws IllegalArgumentException if the rig is not one of this translator's
+     * @since API v4
+     */
+    RigInstanceV2 rigInstanceV2(String key, RigV2 rig);
+
+    /** The extra view of this key in the V2 space: the same object as {@link #view} of the key (see {@link #lightV2}). @since API v4 */
+    ViewV2 viewV2(String key);
+
+    /**
+     * The screen buffer of this key in the V2 space: the same object as {@link #screenBuffer} of the key (see {@link #lightV2}); asked again with another kind, it
+     * changes to that kind.
+     *
+     * @throws IllegalArgumentException for a null key or kind
+     * @since API v4
+     */
+    ScreenBufferV2 screenBufferV2(String key, ScreenBuffer.Kind kind);
+
+    /** As {@link #lightning}, at a place of the V2 space (centimetres, Unreal's axes). @since API v4 */
+    void lightningV2(double x, double y, double z);
+
+    /**
+     * Asks the renderer about its scene's geometry: rays and distances (see {@link SceneQueryV2}). Always the same object, also while no renderer is there.
+     *
+     * @since API v4
+     */
+    SceneQueryV2 sceneQueryV2();
+
     /** Shows or hides one entity (Minecraft's entity id); SHOWN removes what was set. Kept until changed, or the entity is gone. */
     Translator entityVisibility(int entityId, Visibility visibility);
 

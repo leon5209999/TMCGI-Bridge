@@ -9,22 +9,27 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * Particle effects (TMCGI API v2): /tmcgieffect sparks | fire | smoke | magic | boom | torch | flipbook | bounce | rain | trail | trigger | off | on | clear.
- * Each places one effect three blocks ahead, except trail, which follows the player.
- * It has its own translator with the range "v2+": on a TMCGI with API v1 that translator is inactive and the commands only say so.
+ * Particle effects (TMCGI API v2): /tmcgieffect sparks | fire | smoke | magic | boom | torch | flipbook | bounce | rain | trail | missile | missile20 | trigger |
+ * off | on | clear. Each places one effect three blocks ahead, except trail, which follows the player, and missile, which flies off ahead leaving a long smoke
+ * trail with a culling box of 160 blocks (missile20: the default 20, for comparison: look away from the missile and the trail goes).
+ * It has its own translator with the range "v3+" (it uses reach): on an older TMCGI that translator is inactive and the commands only say so.
  */
 final class EffectDemo {
     private final Translator api;
     private Effect effect;
+    /** The flying missile: start, direction (blocks per second) and start time; null when none. */
+    private double[] missile;
+    private long missileStart;
 
     EffectDemo(Translator api) {
         this.api = api;
     }
 
     void register() {
+        api.onFrame(this::flyMissile);
         ClientCommandRegistrationCallback.EVENT.register((dispatcher, context) -> {
             var root = ClientCommands.literal("tmcgieffect");
-            for (String action : new String[]{"sparks", "fire", "smoke", "magic", "boom", "torch", "flipbook", "bounce", "rain", "trail", "trigger", "off", "on", "clear"}) {
+            for (String action : new String[]{"sparks", "fire", "smoke", "magic", "boom", "torch", "flipbook", "bounce", "rain", "trail", "missile", "missile20", "trigger", "off", "on", "clear"}) {
                 root.then(ClientCommands.literal(action).executes(c -> {
                     c.getSource().sendFeedback(Component.literal(run(action, c.getSource().getClient())));
                     return 1;
@@ -36,7 +41,7 @@ final class EffectDemo {
 
     private String run(String action, Minecraft mc) {
         if (!api.active()) {
-            return "The effects need TMCGI API v2 (this TMCGI is older, or the test translator is off).";
+            return "The effects need TMCGI API v3 (this TMCGI is older, or the test translator is off).";
         }
         try {
             return switch (action) {
@@ -50,7 +55,7 @@ final class EffectDemo {
                 default -> place(action, mc);
             };
         } catch (LinkageError e) {
-            return "This TMCGI has no particle effects (API v1).";
+            return "This TMCGI has no particle effects or an older API (needs v3).";
         }
     }
 
@@ -108,6 +113,19 @@ final class EffectDemo {
                 .size(0.12f, 0.2f, 1).color(1, 0.3f, 0.2f, 1, 0.2f, 0.5f, 1, 1).acceleration(0, -20, 0).collide(0.6f, 0.2f, false);
             case "rain" -> effect.emitter("drops").rate(200).lifetime(2, 2).box(3, 0, 3).velocityCone(0, -1, 0, 3, 8, 10).size(0.03f, 0.03f, 6)
                 .color(0.6f, 0.7f, 0.9f, 0.6f).acceleration(0, -20, 0).collide(0, 0, true);
+            case "missile", "missile20" -> {
+                // Flies 12 blocks a second straight ahead for 8 seconds; the smoke stays where it was born and lives 6 seconds: a trail of up to 72 blocks.
+                missile = new double[] {at.x, at.y + 1.5, at.z, -Math.sin(a) * 12, 0, Math.cos(a) * 12};
+                missileStart = System.nanoTime();
+                if (kind.equals("missile")) {
+                    effect.reach(160);
+                }
+                effect.emitter("smoke").worldSpace(true).rate(80).lifetime(5, 6).sphere(0.2f, false).velocityCone(0, 1, 0, 180, 0.1f, 0.4f)
+                    .sizeCurve(new float[] {0, 1}, new float[] {0.4f, 2.5f}, 1).colorOverLife(0.8f, 0.8f, 0.8f, 0.7f, 0.4f, 0.4f, 0.4f, 0);
+                effect.emitter("flame").rate(60).blend(Effect.Blend.ADDITIVE).lifetime(0.1f, 0.2f).sphere(0.15f, false).size(0.3f, 0.5f, 1)
+                    .colorOverLife(6, 3, 1, 1, 3, 1, 0.2f, 0);
+                effect.light(1, 0.6f, 0.3f, 1, 10);
+            }
             case "trail" -> {
                 // Follows the player: a ribbon behind them, plus world space sparks left where they were born.
                 effect.attachToEntity(mc.player.getId(), 0, 1, 0);
@@ -121,13 +139,33 @@ final class EffectDemo {
                 return "Unknown effect.";
             }
         }
+        if (kind.startsWith("missile")) {
+            return "Missile launched (" + (kind.equals("missile") ? "reach 160" : "default reach 20") + "). Watch it fly off, then look at the trail near you with the missile out of view.";
+        }
         if (kind.equals("trail")) {
             return "Effect \"trail\" follows you.";
         }
         return "Effect \"" + kind + "\" placed three blocks ahead." + (kind.equals("boom") ? " /tmcgieffect trigger fires it again." : "");
     }
 
+    /** Moves the missile (render thread, every frame); after 8 seconds it stops spawning and the smoke lives out its life. */
+    private void flyMissile() {
+        double[] m = missile;
+        Effect e = effect;
+        if (m == null || e == null) {
+            return;
+        }
+        double t = (System.nanoTime() - missileStart) / 1e9;
+        if (t > 8) {
+            e.active(false);
+            missile = null;
+            return;
+        }
+        e.at(m[0] + m[3] * t, m[1] + m[4] * t, m[2] + m[5] * t);
+    }
+
     private void clear() {
+        missile = null;
         if (effect != null) {
             effect.remove();
             effect = null;

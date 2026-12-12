@@ -201,15 +201,18 @@ public final class BridgeProtocol {
      */
     public static final int BIOME_COLORS = 39;
     /**
-     * API_LIGHTS 40: the translators' lights (core.LightStore): uint16 count, per light int32 id, uint8 kind (0 point, 1 spot, 2 area), uint8 flags (1 shadows),
-     * float64 x, y, z (Minecraft's coordinates), float32 direction x, y, z (Minecraft's axes, unit length), uint8 red, green, blue (sRGB), float32 brightness (1 is a
+     * Where a frame (40, 41, 43, 45; since 0.3.1) says "quaternion", it is float32 x, y, z, w of a unit quaternion in Unreal's axes (x forward, y right, z up; Minecraft's x, z
+     * and y): an FQuat as it is. What it turns points along +x when it is the identity.
+     *
+     * <p>API_LIGHTS 40: the translators' lights (core.LightStore), the nearest first: uint16 count, per light int32 id, uint8 kind (0 point, 1 spot, 2 area), uint8 flags (1 shadows),
+     * float64 x, y, z (Minecraft's coordinates), float32 x 4 its turning (quaternion), uint8 red, green, blue (sRGB), float32 brightness (1 is a
      * level 15 block light), radius (blocks), inner and outer cone angle (degrees), width, height (blocks), flicker (0 to 1). Sent every frame while there are any,
      * once empty after.
      */
     public static final int API_LIGHTS = 40;
     /**
      * VIEWS 41: the translators' extra views (core.ViewStore), all of them every time one changes: uint16 count, per view int32 id, uint16 width, height, float32
-     * rate (pictures a second, 0 paused), float64 x, y, z (Minecraft's coordinates), float32 yaw, pitch, roll (Minecraft's, degrees), float32 vertical field of view
+     * rate (pictures a second, 0 paused), float64 x, y, z (Minecraft's coordinates), float32 x 4 the camera's turning (quaternion, see API_LIGHTS), float32 vertical field of view
      * (degrees), uint16 count of show flags, per flag a string (uint16 UTF-8 length and bytes) and uint8 on. A view that is no longer in the list is removed.
      * Then (0.3.0, after all views) per view in the same order its filter: uint8 mode (0 everything, 1 hide the listed, 2 only the listed), uint32 layer bits
      * (api.ViewFilter.Layer ordinals: 0 blocks, 1 far terrain, 2 entities, 3 block entities, 4 models and rig instances, 5 particles, 6 first-person hand), uint32
@@ -236,7 +239,8 @@ public final class BridgeProtocol {
     public static final int FLUID_NONE = 0, FLUID_WATER = 1, FLUID_LAVA = 2, FLUID_PLAIN = 3, FLUID_HIDDEN = 4;
     /**
      * EFFECTS 43 (API v2): the translators' particle effects (core.EffectStore): uint16 count, per effect int32 id, uint8 flags (1 active: its emitters spawn,
-     * 2 its definition follows), uint16 trigger count (when it changes the effect starts again), float64 x, y, z (Minecraft's coordinates). The definition replaces
+     * 2 its definition follows), uint16 trigger count (when it changes the effect starts again), float64 x, y, z (Minecraft's coordinates), float32 x 4 its
+     * turning (quaternion, see API_LIGHTS), float32 x 3 its scale (along its own Unreal axes). The definition replaces
      * the effect's emitters: uint8 count, per emitter int32 id (stable while the emitter lives: an emitter with the same id is changed in place, its particles stay),
      * uint8 blend (0 translucent, 1 additive), uint8 render type (0 sprites, 1 a ribbon), uint8 flags (1 simulated in world space), int32 texture (the renderer's
      * entity texture id, as TEXTURE sent it; -1 a soft dot; -2 the renderer's smoke flipbook, Effect.SMOKE), uint8 flipbook columns, uint8 rows (1, 1 one
@@ -251,14 +255,44 @@ public final class BridgeProtocol {
     public static final int EFFECTS = 43;
     /**
      * CLOTH 45 (API v3): the translators' cloths (core.ClothStore), simulated by the renderer: uint16 count, per cloth int32 id, uint8 flags (1 shown, 2 casts a
-     * shadow, 4 its definition follows, 8 start the simulation again from rest), float64 x, y, z (Minecraft's coordinates of its origin), float32 x 9 its axes in
-     * Minecraft's world axes (row-major 3x3: the columns are the cloth's x, y and z axes, unit length), float32 wind x, y, z (blocks a second, world axes), float32
+     * shadow, 4 its definition follows, 8 start the simulation again from rest), float64 x, y, z (Minecraft's coordinates of its origin), float32 x 4 its
+     * turning (quaternion, see API_LIGHTS), float32 wind x, y, z (blocks a second, Minecraft's axes), float32
      * the share of the renderer's weather wind. The definition (see ClothStore.ClothImpl.definition): texture, material (0 OPAQUE, 1 GUIDE, 2 GLASS), colour, glass
-     * thickness, physics, the mesh (vertices in blocks in the cloth's axes, x left, y up, z forward, with u, v and freedom; triangles counter-clockwise seen from the
+     * thickness, physics, the mesh (vertices in blocks in the cloth's own axes, Unreal's: x forward, y right, z up, its scale already in them; with u, v and freedom; triangles counter-clockwise seen from the
      * front) and the colliders. Sent every frame while there are any, once empty after. A cloth that is no longer listed is removed; the mod sends the definition
      * again whenever the cloth was not in the previous frame.
      */
     public static final int CLOTH = 45;
+
+    /**
+     * SCENE_QUERY 46 (API v4): a translator asks for the renderer's geometry (core.SceneQueryStore). Places are in Unreal's axes and centimetres from Minecraft's
+     * world origin (x, z, y times 100). int32 query id, uint8 kind: 0 rays, 1 points, 2 cancel (nothing follows). Then uint32 options (1 entities are hit). For
+     * rays: uint8 method (0 hardware ray tracing, 1 distance field and voxels), uint8 primary (0 the first hit, 1 penetrate), uint8 its most hits (0 not limited),
+     * uint8 reflection (0 none, 1 specular, 2 diffuse), uint8 the most bounces, uint8 the reflections' method, uint8 snap entries to the block's face, uint8 the
+     * most segments a ray returns (1 to 64), int64 seed. Then float64 x 3 an origin, int32 count, and per ray float32 x 3 its start (from the origin), x 3 its
+     * direction (unit length) and its distance, or per point float32 x 3 (from the origin).
+     */
+    public static final int SCENE_QUERY = 46;
+    /**
+     * Sent by the renderer: SCENE_RESULT 0x9E: the answer to a SCENE_QUERY, in parts (each below the 1 MiB that the mod takes), in the order of the rays or points:
+     * int32 query id, uint8 state (0 more parts follow; the last one: 1 done, 2 only these have results, 3 unavailable, 4 unsupported, 5 dropped), int32 the
+     * renderer's frame number, int32 the index of the first result here, int32 count. Per ray uint8 its segments (0 to 64; 128 set: stopped by the most segments
+     * or the budget), per segment uint8 bits (0 to 1 via: 0 origin, 1 through, 2 specular, 3 diffuse; 2 traced with the distance field; 3 entering; 4 snapped; 5 to
+     * 7 kind: 0 nothing, 1 block, 2 fluid, 3 entity, 4 block entity, 5 far terrain, 6 other), uint8 the segment whose hit it starts at plus 1 (0 the ray's start),
+     * float32 x 3 direction; unless the kind is 0: float32 distance, float32 x 3 the hit (from the query's origin), int16 x 3 the normal (times 32767), and for 1, 2
+     * and 4 int32 x 3 the block's coordinates (Minecraft's x, y, z), for 3 int32 the entity's id. Per point uint8 valid, then if so float32 distance and int16 x 3 the
+     * gradient (times 32767).
+     */
+    public static final int SCENE_RESULT = 0x9E;
+
+    /** A SCENE_QUERY frame with room for size bytes behind the kind. */
+    static ByteBuffer sceneQuery(int id, int kind, int size) {
+        return frame(SCENE_QUERY, 5 + size).putInt(id).put((byte) kind);
+    }
+
+    static byte[] sceneQueryCancel(int id) {
+        return sceneQuery(id, SceneQueryStore.KIND_CANCEL, 0).array();
+    }
 
     /**
      * The translators' dynamic textures (TMCGI API v2, core.DynamicTextureStore): DYNAMIC_TEXTURE 44, uint8 kind, int32 the renderer's entity texture id (an id
@@ -304,7 +338,8 @@ public final class BridgeProtocol {
     /**
      * Sent by the renderer: CAPABILITIES 0x90 (0x81 to 0x85 are also UeInput's frames): the upscalers it can use here (TmcgiSettings.Upscaler). int32 count, per upscaler a string id and name, int32 count of its
      * quality modes and per mode a string id and name, the same for its frame generation multipliers. Then (left out by an older renderer) a string, its command line
-     * arguments without frame generation, and per upscaler a string, those for its frame generation. A string is an int32 UTF-8 byte length and the bytes.
+     * arguments without frame generation, and per upscaler a string, those for its frame generation. Then (0.3.1) uint8 what scene queries can use (1 hardware ray
+     * tracing, 2 the distance field and voxels); sent again when that changes. A string is an int32 UTF-8 byte length and the bytes.
      */
     public static final int CAPABILITIES = 0x90;
 

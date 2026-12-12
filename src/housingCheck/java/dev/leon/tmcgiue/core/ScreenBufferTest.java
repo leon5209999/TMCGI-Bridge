@@ -14,12 +14,12 @@ public final class ScreenBufferTest {
         check(store.view("fixture", "thermal") != null && store.views().size() == 2, "apart from a view of the same key");
         store.view("fixture", "thermal").remove();
 
-        ByteBuffer frame = read(store.frame(t -> true, 1));
+        ByteBuffer frame = read(store.frame(id -> null, t -> true, 1));
         check(frame.getShort() == 1, "one view");
         frame.getInt();
         check(frame.getShort() == 320 && frame.getShort() == 180, "size");
         check(frame.getFloat() == 30.0f, "rate 30 by default");
-        frame.position(frame.position() + 24 + 16);
+        frame.position(frame.position() + 24 + 20);
         check(frame.getShort() == 0, "no show flags");
         check(frame.get() == 0 && frame.getInt() == 0 && frame.getInt() == 0, "no filter");
         check(frame.get() == ViewStore.SOURCE_MASK, "mask source");
@@ -30,18 +30,18 @@ public final class ScreenBufferTest {
         check(frame.getInt() == 7 && (frame.get() & 0xFF) == 255, "second mark");
         check(!frame.hasRemaining(), "nothing after");
 
-        check(store.frame(t -> true, 1) == null, "nothing changed");
+        check(store.frame(id -> null, t -> true, 1) == null, "nothing changed");
         mask.mark(42, 200);
-        check(store.frame(t -> true, 1) == null, "the same mark again is no change");
+        check(store.frame(id -> null, t -> true, 1) == null, "the same mark again is no change");
         mask.mark(42, 0);
-        ByteBuffer unmarked = read(store.frame(t -> true, 1));
+        ByteBuffer unmarked = read(store.frame(id -> null, t -> true, 1));
         check(unmarked.getInt(unmarked.capacity() - 9) == 1, "one mark left");
 
         ScreenBuffer depth = store.screenBuffer("fixture", "thermal", ScreenBuffer.Kind.DEPTH);
         check(depth == mask && depth.kind() == ScreenBuffer.Kind.DEPTH, "same buffer, new kind");
-        check(store.frame(t -> true, 1) != null, "a kind change is sent");
+        check(store.frame(id -> null, t -> true, 1) != null, "a kind change is sent");
         mask.remove();
-        ByteBuffer empty = read(store.frame(t -> true, 1));
+        ByteBuffer empty = read(store.frame(id -> null, t -> true, 1));
         check(empty.getShort() == 0, "removed");
         System.out.println("ScreenBufferTest passed");
     }

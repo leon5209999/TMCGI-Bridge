@@ -2,6 +2,7 @@ package dev.leon.tmcgiue;
 
 import dev.leon.tmcgiue.core.BridgeConnection;
 import dev.leon.tmcgiue.core.BridgeProtocol;
+import dev.leon.tmcgiue.core.SceneQueryStore;
 
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
@@ -27,6 +28,9 @@ final class RendererMessages implements BridgeConnection.Receiver {
             PerfRecording.onState(step, flags, new String(text, StandardCharsets.UTF_8));
         } else if (type == BridgeProtocol.CAPABILITIES) {
             TmcgiSettings.onCapabilities(TmcgiSettings.readCapabilities(buffer));
+            SceneQueryStore.INSTANCE.capabilities(buffer);
+        } else if (type == BridgeProtocol.SCENE_RESULT) {
+            SceneQueryStore.INSTANCE.received(buffer);
         } else if (type == BridgeProtocol.LUTS) {
             TmcgiSettings.onLuts(buffer);
         } else if (type == BridgeProtocol.LOOK_REQUEST) {

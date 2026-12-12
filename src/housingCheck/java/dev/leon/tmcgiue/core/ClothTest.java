@@ -32,14 +32,12 @@ public final class ClothTest {
         double x = frame.getDouble(), y = frame.getDouble(), z = frame.getDouble();
         // The offset 0.2 back (-z of the body) is +x in the world.
         check(near(x, 10.2) && near(y, 65.4) && near(z, 20), "attached place " + x + " " + y + " " + z);
-        float[] axes = new float[9];
-        for (int i = 0; i < 9; i++) {
-            axes[i] = frame.getFloat();
-        }
-        // Columns: x axis (0, 0, 1)... row-major: axes[0] axes[3] axes[6] is the x axis.
-        check(near(axes[0], 0) && near(axes[6], 1), "left is south");
-        check(near(axes[2], -1) && near(axes[8], 0), "forward is west");
-        check(near(axes[4], 1), "up");
+        Xf turned = new Xf(0, 0, 0, frame.getFloat(), frame.getFloat(), frame.getFloat(), frame.getFloat(), 1, 1, 1);
+        // In the frame's axes (Unreal's): x forward, y right, z up; west is -x, north is -y.
+        double[] forward = turned.rotate(1, 0, 0), right = turned.rotate(0, 1, 0), up = turned.rotate(0, 0, 1);
+        check(near(forward[0], -1) && near(forward[1], 0), "forward is west");
+        check(near(right[0], 0) && near(right[1], -1), "right is north");
+        check(near(up[2], 1), "up");
         check(frame.getFloat() == 0 && frame.getFloat() == 0 && frame.getFloat() == 0 && frame.getFloat() == 1, "no wind of its own, all the weather's");
         check(frame.getInt() == -1, "no texture");
         check(frame.get() == ClothStore.MATERIAL_GLASS, "glass");
@@ -48,12 +46,15 @@ public final class ClothTest {
         check(frame.getFloat() == Cloth.Fabric.SILK.density, "silk density");
         frame.position(frame.position() + 5 * 4);
         check(frame.getShort() == 15, "vertex count");
-        frame.position(frame.position() + 15 * 6 * 4);
+        // The top left vertex (-0.5, 0, 0: x left): half a block to the right, which is +y.
+        check(frame.getFloat() == 0 && frame.getFloat() == 0.5f && frame.getFloat() == 0, "vertex in the frame's axes");
+        frame.position(frame.position() + 15 * 6 * 4 - 12);
         check(frame.getInt() == 16, "triangle count");
         frame.position(frame.position() + 16 * 3 * 2);
         check(frame.get() == 1, "one collider");
         check(frame.get() == ClothStore.COLLIDER_CAPSULE, "capsule");
-        frame.position(frame.position() + 7 * 4);
+        check(frame.getFloat() == 0 && frame.getFloat() == 0 && frame.getFloat() == 0 && frame.getFloat() == 0 && frame.getFloat() == 0 && frame.getFloat() == -1, "capsule down");
+        check(frame.getFloat() == 0.3f, "capsule radius");
         check(!frame.hasRemaining(), "nothing after the cloth");
 
         ByteBuffer again = read(store.frame(0, 0, 0, id -> id == 5 ? new double[]{10, 64, 20, 90} : null, name -> 3, name -> true, 1));
@@ -66,7 +67,7 @@ public final class ClothTest {
         reset.getShort();
         reset.getInt();
         check((reset.get() & ClothStore.FLAG_RESET) != 0, "reset sent once");
-        reset.position(reset.position() + 24 + 36);
+        reset.position(reset.position() + 24 + 16);
         check(reset.getFloat() == 1, "wind");
 
         ByteBuffer gone = read(store.frame(0, 0, 0, id -> null, name -> 3, name -> true, 1));

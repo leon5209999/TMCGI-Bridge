@@ -1,9 +1,16 @@
 package dev.leon.tmcgiue.core;
 
+import dev.leon.tmcgiue.api.AttachmentRulesV2;
 import dev.leon.tmcgiue.api.Material;
 import dev.leon.tmcgiue.api.Mesh;
+import dev.leon.tmcgiue.api.MeshV2;
+import dev.leon.tmcgiue.api.ModelV2;
 import dev.leon.tmcgiue.api.Rig;
 import dev.leon.tmcgiue.api.RigInstance;
+import dev.leon.tmcgiue.api.RigInstanceV2;
+import dev.leon.tmcgiue.api.RigV2;
+import dev.leon.tmcgiue.api.RotatorV2;
+import dev.leon.tmcgiue.api.TransformV2;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -33,6 +40,12 @@ public final class RigStore {
          */
         double[] entityPosition(int entityId);
 
+        /**
+         * As entityPosition, with the way its body faces as a fourth value: a living entity's interpolated body yaw, otherwise its yaw (Minecraft's degrees). For
+         * what is attached by the V2 rules.
+         */
+        double[] entityPose(int entityId);
+
         /** True for the camera's own entity seen from first person: its parts only cast their shadow. */
         boolean firstPersonBody(int entityId);
 
@@ -60,6 +73,10 @@ public final class RigStore {
     private final ArrayDeque<Integer> freeShapes = new ArrayDeque<>();
     private final float[] record = new float[16];
     private long frame;
+    /** This frame's, for what is placed out of turn (ensurePlaced). */
+    private Host frameHost;
+    private Predicate<String> frameActive = t -> false;
+    private final double[] camera = new double[3];
     private final Map<String, int[]> stats = new ConcurrentHashMap<>();
 
     private RigStore() {
@@ -88,6 +105,17 @@ public final class RigStore {
         return rig;
     }
 
+    public RigV2 rigV2(String translator, String key) {
+        return ((RigImpl) rig(translator, key)).v2;
+    }
+
+    public RigInstanceV2 instanceV2(String translator, String key, RigV2 rig) {
+        if (!(rig instanceof RigImpl.V2 v2)) {
+            throw new IllegalArgumentException("Rig must belong to translator " + translator);
+        }
+        return ((InstanceImpl) instance(translator, key, v2.rig())).v2;
+    }
+
     public synchronized RigInstance instance(String translator, String key, Rig rig) {
         if (!(rig instanceof RigImpl impl) || !impl.translator.equals(translator)) {
             throw new IllegalArgumentException("Rig must belong to translator " + translator);
@@ -108,8 +136,34 @@ public final class RigStore {
         return instance;
     }
 
-    /** Where a light attached to a rig instance is (see LightStore): the instance, a bone, a point in rig space. */
-    record Attach(InstanceImpl instance, int bone, float x, float y, float z) {
+    /**
+     * What is attached to a rig instance is at: the instance, a bone, a point in the bone's space, and the socket's own matrix there (RigV2.socket; null for none:
+     * it counts only for the V2 attachments, the old ones have the point alone).
+     */
+    record Attach(InstanceImpl instance, int bone, float x, float y, float z, float[] linear) {
+    }
+
+    /** A socket: a point in a bone's space, with its turning and scale there (a matrix without a shift, null for none). */
+    private record Socket(int bone, float x, float y, float z, float[] linear) {
+    }
+
+    /** Render thread: this frame's number (goes up with every emit). */
+    long frame() {
+        return frame;
+    }
+
+    /** Render thread: this frame's camera (Minecraft's x, y, z). */
+    double[] camera() {
+        return camera;
+    }
+
+    /** Render thread: an entity's pose as this frame's records have it (see Host.entityPose), or null. */
+    double[] entityPose(int entityId) {
+        return frameHost == null ? null : frameHost.entityPose(entityId);
+    }
+
+    boolean firstPersonBody(int entityId) {
+        return frameHost != null && frameHost.firstPersonBody(entityId);
     }
 
     /** The stand-in entity id of a translator's rig instance in the renderer. */
@@ -125,11 +179,86 @@ public final class RigStore {
         if (!(instance instanceof InstanceImpl impl) || !impl.translator.equals(translator)) {
             throw new IllegalArgumentException("Rig instance must belong to translator " + translator);
         }
-        float[] socket = impl.rig.socket(socketOrBone);
+        Socket socket = impl.rig.socket(socketOrBone);
         if (socket == null) {
             throw new IllegalArgumentException("Rig " + impl.rig.key + " has no socket or bone named " + socketOrBone);
         }
-        return new Attach(impl, (int) socket[0], (float) (socket[1] + dx), (float) (socket[2] + dy), (float) (socket[3] + dz));
+        return new Attach(impl, socket.bone, (float) (socket.x + dx), (float) (socket.y + dy), (float) (socket.z + dz), socket.linear);
+    }
+
+    /** An attachment to a socket or bone through the V2 handles. */
+    static Attach attach(String translator, RigInstanceV2 instance, String socketOrBone) {
+        if (!(instance instanceof InstanceImpl.V2 v2)) {
+            throw new IllegalArgumentException("Rig instance must belong to translator " + translator);
+        }
+        return attach(translator, v2.instance(), socketOrBone, 0, 0, 0);
+    }
+
+    /**
+     * Render thread, from emit on: the whole world transform of an attachment's bone (and socket) in this frame, or null when the instance is not shown. A hidden
+     * bone still has one.
+     */
+    Xf bone(Attach attach) {
+        InstanceImpl instance = attach.instance;
+        if (!ensurePlaced(instance) || attach.bone >= instance.finalCount) {
+            return null;
+        }
+        float[] at = attach.linear == null ? new float[] {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1} : attach.linear.clone();
+        at[12] = attach.x;
+        at[13] = attach.y;
+        at[14] = attach.z;
+        float[] out = new float[16];
+        multiply(instance.finals, attach.bone * 16, at, 0, out, 0);
+        return Xf.fromMatrix(out, 0, instance.anchorX, instance.anchorY, instance.anchorZ);
+    }
+
+    /**
+     * Render thread, from emit on: places the instance for this frame if it is not yet (another one or a model that it carries may be asked for first); false when it
+     * is not shown.
+     */
+    private boolean ensurePlaced(InstanceImpl instance) {
+        if (instance.triedFrame == frame) {
+            return instance.shownFrame == frame;
+        }
+        RigImpl rig = instance.rig;
+        if (frameHost == null || instance.removed || rig.removed || !instance.visible || !frameActive.test(instance.translator)) {
+            return false;
+        }
+        Spatial.State at = instance.spatial.state;
+        double ax = at.x(), ay = at.y(), az = at.z();
+        float[] root = at.matrix();
+        int entity = at.binding().entity();
+        boolean body = false;
+        if (at.late()) {
+            Xf world = instance.spatial.world(this::entityPose, true);
+            if (world == null) {
+                instance.triedFrame = frame;
+                return false;
+            }
+            ax = world.mcX();
+            ay = world.mcY();
+            az = world.mcZ();
+            root = world.linear();
+            body = instance.spatial.shadowOnly();
+        } else if (entity != -1) {
+            double[] pose = frameHost.entityPosition(entity);
+            if (pose == null) {
+                instance.triedFrame = frame;
+                return false;
+            }
+            ax += pose[0];
+            ay += pose[1];
+            az += pose[2];
+            body = frameHost.firstPersonBody(entity);
+        }
+        instance.triedFrame = frame;
+        if (rig.built == null || rig.builtVersion != rig.version) {
+            build(frameHost, rig);
+        }
+        instance.shadowOnly = body;
+        instance.place(rig.built.parents, root, ax, ay, az);
+        instance.shownFrame = frame;
+        return true;
     }
 
     /**
@@ -139,6 +268,7 @@ public final class RigStore {
     boolean placement(Attach attach, float[] offset, double cameraX, double cameraY, double cameraZ, float[] out) {
         InstanceImpl instance = attach.instance;
         int bone = attach.bone;
+        ensurePlaced(instance);
         if (instance.removed || instance.shownFrame != frame || instance.finals == null || bone >= instance.finalCount) {
             return false;
         }
@@ -189,6 +319,11 @@ public final class RigStore {
      */
     public void emit(Host host, Object captureToken, double cameraX, double cameraY, double cameraZ, Predicate<String> active) {
         frame++;
+        frameHost = host;
+        frameActive = active;
+        camera[0] = cameraX;
+        camera[1] = cameraY;
+        camera[2] = cameraZ;
         boolean newCapture = captureToken != token;
         if (newCapture) {
             token = captureToken;
@@ -211,37 +346,19 @@ public final class RigStore {
         }
         for (InstanceImpl instance : instances.values()) {
             RigImpl rig = instance.rig;
-            if (instance.removed || rig.removed || !instance.visible || !active.test(instance.translator)) {
+            if (!ensurePlaced(instance)) {
                 continue;
             }
-            if (rig.built == null || rig.builtVersion != rig.version) {
-                build(host, rig);
-            }
             Built built = rig.built;
-            double ax = instance.x, ay = instance.y, az = instance.z;
-            int entity = instance.entity;
-            boolean body = false;
-            if (entity != -1) {
-                double[] at = host.entityPosition(entity);
-                if (at == null) {
-                    continue;
-                }
-                ax += at[0];
-                ay += at[1];
-                az += at[2];
-                body = host.firstPersonBody(entity);
-            }
-            instance.shadowOnly = body;
-            instance.place(built.parents, built.pivots, ax, ay, az);
-            instance.shownFrame = frame;
+            boolean body = instance.shadowOnly;
             int[] count = counting.computeIfAbsent(instance.translator, k -> new int[2]);
             count[0]++;
             Pose pose = instance.placedPose;
             int[] textures = instance.textures;
             Boolean shadowOverride = instance.shadowOverride;
-            float tx = (float) (ax - cameraX), ty = (float) (ay - cameraY), tz = (float) (az - cameraZ);
+            float tx = (float) (instance.anchorX - cameraX), ty = (float) (instance.anchorY - cameraY), tz = (float) (instance.anchorZ - cameraZ);
             host.beginObject(instance.object);
-            for (int bone = 0; bone < built.boneCount; bone++) {
+            for (int bone = 0; bone < Math.min(built.boneCount, instance.finalCount); bone++) {
                 if (instance.hiddenByChain[bone] || (bone < pose.bones && pose.hidden[bone])) {
                     continue;
                 }
@@ -377,7 +494,8 @@ public final class RigStore {
         private final List<Integer> parents = new ArrayList<>();
         private final List<float[]> pivots = new ArrayList<>();
         private final List<Mesh[]> meshes = new ArrayList<>();
-        private final Map<String, float[]> sockets = new HashMap<>();
+        private final Map<String, Socket> sockets = new HashMap<>();
+        final V2 v2 = new V2();
         private final Material[] materials = {Material.OPAQUE, Material.OPAQUE, Material.OPAQUE, Material.OPAQUE};
         private final boolean[] emissive = new boolean[MAX_LAYERS];
         // Render thread.
@@ -413,14 +531,14 @@ public final class RigStore {
             return emissive[layer] ? flags | FLAG_EMISSIVE : flags;
         }
 
-        /** (bone, x, y, z) of a socket, else of a bone's origin; null when there is neither. */
-        synchronized float[] socket(String name) {
-            float[] socket = sockets.get(name);
+        /** A socket, else a bone's origin; null when there is neither. */
+        synchronized Socket socket(String name) {
+            Socket socket = sockets.get(name);
             if (socket != null) {
-                return socket.clone();
+                return socket;
             }
             int bone = names.indexOf(name);
-            return bone < 0 ? null : new float[]{bone, 0, 0, 0};
+            return bone < 0 ? null : new Socket(bone, 0, 0, 0, null);
         }
 
         synchronized float[] snapshotPivot(int bone) {
@@ -502,7 +620,7 @@ public final class RigStore {
         @Override
         public synchronized Rig socket(String name, int bone, float x, float y, float z) {
             checkBone(bone);
-            sockets.put(name, new float[]{bone, x, y, z});
+            sockets.put(name, new Socket(bone, x, y, z, null));
             return this;
         }
 
@@ -523,6 +641,66 @@ public final class RigStore {
                 removedRigs.add(this);
             }
         }
+
+        /** The same rig in Unreal's axes and centimetres. */
+        final class V2 implements RigV2 {
+            RigImpl rig() {
+                return RigImpl.this;
+            }
+
+            @Override
+            public String key() {
+                return key;
+            }
+
+            @Override
+            public int bone(String name, int parent) {
+                return RigImpl.this.bone(name, parent);
+            }
+
+            @Override
+            public int boneIndex(String name) {
+                return RigImpl.this.boneIndex(name);
+            }
+
+            @Override
+            public int boneCount() {
+                return RigImpl.this.boneCount();
+            }
+
+            @Override
+            public RigV2 pivot(int bone, float x, float y, float z) {
+                RigImpl.this.pivot(bone, x / 100.0f, z / 100.0f, y / 100.0f);
+                return this;
+            }
+
+            @Override
+            public RigV2 mesh(int bone, int layer, MeshV2 mesh) {
+                RigImpl.this.mesh(bone, layer, MeshShapes.fromV2(mesh));
+                return this;
+            }
+
+            @Override
+            public RigV2 layer(int layer, Material material, boolean emissive) {
+                RigImpl.this.layer(layer, material, emissive);
+                return this;
+            }
+
+            @Override
+            public RigV2 socket(String name, int bone, TransformV2 transform) {
+                Xf at = transform == null ? Xf.IDENTITY : Xf.of(transform);
+                synchronized (RigImpl.this) {
+                    checkBone(bone);
+                    sockets.put(name, new Socket(bone, (float) at.mcX(), (float) at.mcY(), (float) at.mcZ(), at.linear()));
+                }
+                return this;
+            }
+
+            @Override
+            public void remove() {
+                RigImpl.this.remove();
+            }
+        }
     }
 
     final class InstanceImpl implements RigInstance {
@@ -531,11 +709,9 @@ public final class RigStore {
         final RigImpl rig;
         final int object;
         volatile boolean removed;
-        volatile int entity = -1;
-        volatile double x;
-        volatile double y;
-        volatile double z;
-        volatile float[] transform;
+        final V2 v2 = new V2();
+        /** Its place, matrix and attachment. The old rules (an entity only) are in ensurePlaced. */
+        final Spatial spatial;
         volatile int[] textures = {-1, -1, -1, -1};
         volatile int color = 0xFFFFFFFF;
         volatile int overlay = NO_OVERLAY;
@@ -547,6 +723,8 @@ public final class RigStore {
         private boolean warned;
         // Render thread.
         long shownFrame = -1;
+        /** The frame it was last placed in, or found not to be shown. */
+        long triedFrame = -1;
         double anchorX;
         double anchorY;
         double anchorZ;
@@ -561,10 +739,19 @@ public final class RigStore {
             this.key = key;
             this.rig = rig;
             this.object = object;
+            this.spatial = new Spatial("rig instance of translator " + translator + ": " + key, RotatorV2.ZERO, (state, poses) -> {
+                // The old attachment: the entity's place, the offset, then the matrix.
+                double[] pose = poses.apply(state.binding().entity());
+                if (pose == null) {
+                    return null;
+                }
+                Xf local = state.local();
+                return local.withLocation(pose[0] + local.x(), pose[2] + local.y(), pose[1] + local.z());
+            });
         }
 
         /** Render thread: every bone's final matrix relative to the anchor (into finals), and which bones a hidden ancestor hides. */
-        void place(int[] parents, float[] pivots, double ax, double ay, double az) {
+        void place(int[] parents, float[] root, double ax, double ay, double az) {
             anchorX = ax;
             anchorY = ay;
             anchorZ = az;
@@ -576,7 +763,6 @@ public final class RigStore {
             finalCount = bones;
             Pose pose = committed;
             placedPose = pose;
-            float[] root = transform;
             for (int bone = 0; bone < bones; bone++) {
                 int parent = parents[bone];
                 byte mode = bone < pose.bones ? pose.mode[bone] : 0;
@@ -638,15 +824,13 @@ public final class RigStore {
 
         @Override
         public RigInstance attachToEntity(int entityId) {
-            entity = entityId;
+            spatial.bind(Spatial.Binding.entity(entityId, 0, 0, 0));
             return this;
         }
 
         @Override
         public RigInstance at(double x, double y, double z) {
-            this.x = x;
-            this.y = y;
-            this.z = z;
+            spatial.at(x, y, z);
             return this;
         }
 
@@ -655,7 +839,7 @@ public final class RigStore {
             if (matrix != null && matrix.length < 16) {
                 throw new IllegalArgumentException("A matrix is 16 floats (column major)");
             }
-            transform = matrix == null ? null : matrix.clone();
+            spatial.matrix(matrix == null ? null : matrix.clone());
             return this;
         }
 
@@ -755,6 +939,140 @@ public final class RigStore {
                 if (instances.remove(translator + "\u0000" + key, this)) {
                     instanceCounts.merge(translator, -1, Integer::sum);
                 }
+            }
+        }
+
+        /** The same instance in Unreal's axes and centimetres. */
+        final class V2 implements RigInstanceV2 {
+            InstanceImpl instance() {
+                return InstanceImpl.this;
+            }
+
+            @Override
+            public String key() {
+                return key;
+            }
+
+            @Override
+            public RigV2 rig() {
+                return rig.v2;
+            }
+
+            @Override
+            public RigInstanceV2 transform(TransformV2 transform) {
+                spatial.transform(transform, true);
+                return this;
+            }
+
+            @Override
+            public RigInstanceV2 at(double x, double y, double z) {
+                spatial.location(x, y, z, true);
+                return this;
+            }
+
+            @Override
+            public RigInstanceV2 rotation(RotatorV2 rotation) {
+                spatial.rotation(rotation, true);
+                return this;
+            }
+
+            @Override
+            public RigInstanceV2 attachToEntity(int entityId, AttachmentRulesV2 rules, TransformV2 relative) {
+                spatial.attachToEntity(entityId, rules, relative, true);
+                return this;
+            }
+
+            @Override
+            public RigInstanceV2 attachToModel(ModelV2 model, AttachmentRulesV2 rules, TransformV2 relative) {
+                spatial.attachToModel(ModelStore.housing(translator, model), rules, relative, true);
+                return this;
+            }
+
+            @Override
+            public RigInstanceV2 attachToRig(RigInstanceV2 instance, String socketOrBone, AttachmentRulesV2 rules, TransformV2 relative) {
+                spatial.attachToRig(attach(translator, instance, socketOrBone), rules, relative, true);
+                return this;
+            }
+
+            @Override
+            public RigInstanceV2 detach() {
+                spatial.detach();
+                return this;
+            }
+
+            @Override
+            public RigInstanceV2 texture(int layer, int texture) {
+                InstanceImpl.this.texture(layer, texture);
+                return this;
+            }
+
+            @Override
+            public RigInstanceV2 color(int argb) {
+                InstanceImpl.this.color(argb);
+                return this;
+            }
+
+            @Override
+            public RigInstanceV2 overlay(float whiteFlash, boolean hurt) {
+                InstanceImpl.this.overlay(whiteFlash, hurt);
+                return this;
+            }
+
+            @Override
+            public RigInstanceV2 castShadow(boolean castShadow) {
+                InstanceImpl.this.castShadow(castShadow);
+                return this;
+            }
+
+            @Override
+            public RigInstanceV2 visible(boolean visible) {
+                InstanceImpl.this.visible(visible);
+                return this;
+            }
+
+            @Override
+            public RigInstanceV2 pose(int bone, TransformV2 pose) {
+                Xf at = Xf.of(pose);
+                synchronized (InstanceImpl.this) {
+                    stage(bone);
+                    // T(pivot + t) · R · S · T(-pivot): about the bone's pivot, as the old handle's.
+                    float[] p = rig.snapshotPivot(bone);
+                    float[] m = at.toMatrix(0, 0, 0);
+                    for (int row = 0; row < 3; row++) {
+                        m[12 + row] += p[row] - (m[row] * p[0] + m[4 + row] * p[1] + m[8 + row] * p[2]);
+                    }
+                    InstanceImpl.this.pose(bone, m);
+                }
+                return this;
+            }
+
+            @Override
+            public RigInstanceV2 poseModel(int bone, TransformV2 pose) {
+                InstanceImpl.this.poseModel(bone, Xf.of(pose).toMatrix(0, 0, 0));
+                return this;
+            }
+
+            @Override
+            public RigInstanceV2 hidden(int bone, boolean hidden) {
+                InstanceImpl.this.hidden(bone, hidden);
+                return this;
+            }
+
+            @Override
+            public RigInstanceV2 childrenHidden(int bone, boolean hidden) {
+                InstanceImpl.this.childrenHidden(bone, hidden);
+                return this;
+            }
+
+            @Override
+            public RigInstanceV2 commit() {
+                InstanceImpl.this.commit();
+                return this;
+            }
+
+            @Override
+            public void remove() {
+                InstanceImpl.this.remove();
             }
         }
     }

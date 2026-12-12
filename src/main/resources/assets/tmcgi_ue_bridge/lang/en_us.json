@@ -66,14 +66,14 @@
   "tmcgi_ue_bridge.option.blockLightIntensity": "Block Light Intensity: %s",
   "tmcgi_ue_bridge.option.blockLightIntensity.tooltip": "An overall multiplier on the brightness of all block lights (torches, glowstone, lanterns and so on).\nReset to its default when a global preset is applied.\nRange: 0.02x to 2.00x. Default: 0.02x.\nApplied when you leave the TMCGI settings: the renderer restarts automatically.",
   "tmcgi_ue_bridge.option.lightLimit": "Light Count Limit",
-  "tmcgi_ue_bridge.option.lightLimit.tooltip": "Limits how many block lights are rendered as real lights, and how many of them cast shadows.\n- On: limited by the sliders below; only the nearest lights count.\n- Off: no limit; every block light shines and casts shadows.\nApplies to both MegaLights and conventional lighting.\nDefault: On.\nApplied when you leave the TMCGI settings: the renderer restarts automatically.",
+  "tmcgi_ue_bridge.option.lightLimit.tooltip": "Limits how many block lights and lights added by translators are rendered as real lights, and how many of them cast shadows. Both share the same limits.\n- On: limited by the sliders below; only the nearest lights count.\n- Off: no limit; every block light shines and casts shadows, and translators' lights as they were made.\nApplies to both MegaLights and conventional lighting.\nDefault: On.\nApplied when you leave the TMCGI settings: the renderer restarts automatically.",
   "tmcgi_ue_bridge.option.lightLimitCount": "Light Count: %s",
-  "tmcgi_ue_bridge.option.lightLimitCount.tooltip": "The maximum number of block lights rendered as real lights, nearest first.\nRange: 8 to 4096. Default: 256.\nTakes effect immediately.",
+  "tmcgi_ue_bridge.option.lightLimitCount.tooltip": "The maximum number of block lights and translators' lights together that are rendered as real lights, nearest first.\nRange: 8 to 4096. Default: 256.\nTakes effect immediately.",
   "tmcgi_ue_bridge.option.lightShadowCount": "Lights with Shadows: %s",
   "tmcgi_ue_bridge.option.lightShadowCount.tooltip": "How many of the nearest of those lights cast shadows. Lights without shadows shine through walls; more shadowed lights slow down Lumen's surface cache lighting.\nRange: 0 to 4096, at most the light count. Default: 64.\nTakes effect immediately.",
   "tmcgi_ue_bridge.option.lightShadowDistance": "Shadow Cull Distance: %s",
   "tmcgi_ue_bridge.option.lightShadowDistance.any": "Any",
-  "tmcgi_ue_bridge.option.lightShadowDistance.tooltip": "Block lights farther away than this cast no shadow. Applies to both MegaLights and conventional lighting.\nRange: 8 to 256 blocks, or Any. Default: 48 blocks.\nTakes effect immediately.",
+  "tmcgi_ue_bridge.option.lightShadowDistance.tooltip": "Block lights and translators' lights farther away than this cast no shadow. Applies to both MegaLights and conventional lighting.\nRange: 8 to 256 blocks, or Any. Default: 48 blocks.\nTakes effect immediately.",
   "tmcgi_ue_bridge.option.waitForRenderer": "Frame Sync",
   "tmcgi_ue_bridge.option.waitForRenderer.tooltip": "How Minecraft and the renderer keep their frames in step.\n- Full: each side waits for the other every frame. The lowest latency (the picture is 1 frame behind), at a lower frame rate.\n- Half: one more frame may be in flight, so the renderer's stages work in parallel. A higher frame rate; the picture is 2 frames behind.\n- Off: both sides run freely. In the Minecraft window, Minecraft runs at up to twice the renderer's picture rate (at least 30); in the Unreal Engine window, Minecraft is not limited.\nIn the Unreal Engine window, camera data is synchronized rather than pictures.\nDefault: Half.\nTakes effect immediately.",
   "tmcgi_ue_bridge.option.waitForRenderer.off": "Off",
@@ -221,5 +221,9 @@
   "tmcgi_ue_bridge.toast.version.title": "TMCGI: mod and renderer versions do not match",
   "tmcgi_ue_bridge.toast.version.mod": "Mod version %s; renderer %s takes mods from %s to below %s. Please install matching versions.",
   "tmcgi_ue_bridge.toast.version.renderer": "Renderer version %s; mod %s takes renderers from %s to below %s. Please install matching versions.",
-  "tmcgi_ue_bridge.translators.state.outdated": "Too old for this TMCGI"
+  "tmcgi_ue_bridge.translators.state.outdated": "Too old for this TMCGI",
+  "tmcgi_ue_bridge.option.sceneQueries": "Scene queries",
+  "tmcgi_ue_bridge.option.sceneQueries.tooltip": "Lets translators trace rays through the renderer's scene and sample its distance field. Off: they are told that it is not available.",
+  "tmcgi_ue_bridge.option.sceneQueryBudget": "Scene query budget: %sk segments a frame",
+  "tmcgi_ue_bridge.option.sceneQueryBudget.tooltip": "The most ray segments traced for all translators together in one frame. What is over it waits for the next frames. Higher costs more GPU time while a translator uses it."
 }

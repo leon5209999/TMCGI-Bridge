@@ -1,6 +1,7 @@
 package dev.leon.tmcgiue;
 
 import dev.leon.tmcgiue.core.BridgeProtocol;
+import dev.leon.tmcgiue.core.SceneQueryStore;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
@@ -64,6 +65,9 @@ public final class TmcgiSettings {
     static int fogChance;
     /** The translators (API) the player switched off: their ids, comma separated. Only Minecraft uses it. */
     static volatile String translatorsOff = "";
+    /** The translators' scene queries (whether there are any is SceneQueryStore.enabled): the most ray segments the renderer traces for them in a frame, in 1024s. */
+    static final int SCENE_QUERY_BUDGET_MIN = 4, SCENE_QUERY_BUDGET_MAX = 256, SCENE_QUERY_BUDGET_DEFAULT = 32;
+    static int sceneQueryBudget = SCENE_QUERY_BUDGET_DEFAULT;
     /** In the order of the button; FOG_MODE_NAMES is indexed by the mode. */
     static final int[] FOG_MODES = {FogWeather.MODE_OFF, FogWeather.MODE_SIMPLE, FogWeather.MODE_REALISTIC, FogWeather.MODE_DEBUG};
     static final String[] FOG_MODE_NAMES = {"fog.off", "fog.simple", "fog.realistic", "fog.debug"};
@@ -91,9 +95,9 @@ public final class TmcgiSettings {
     static String frameGeneration;
     static boolean lumen;
     static boolean megaLights;
-    /** Cap the block lights (glowstone, torches...) that the renderer makes real lights of, and those with shadows, at lightLimitCount / lightShadowCount. Off: no cap, all with shadows. */
+    /** Cap the block lights (glowstone, torches...) and the translators' lights, together, that the renderer makes real lights of, and those with shadows, at lightLimitCount / lightShadowCount. Off: no cap, all with shadows. */
     static boolean lightLimit;
-    /** While lightLimit is on: how many block lights there are, and how many of the nearest cast shadows (the renderer's MegaLights and deferred lights alike). */
+    /** While lightLimit is on: how many lights there are (block lights and translators' together), and how many of the nearest cast shadows (the renderer's MegaLights and deferred lights alike). */
     static int lightLimitCount;
     static int lightShadowCount;
     /** While lightLimit is on: lights further than this many blocks cast no shadow; 0 for any distance. */
@@ -340,6 +344,8 @@ public final class TmcgiSettings {
         fogMode = pick(p, "weather.fogTrigger", fogMode, FOG_MODES);
         fogChance = pick(p, "weather.fogChance", fogChance, FOG_CHANCES);
         translatorsOff = p.getProperty("api.translatorsOff", translatorsOff).trim();
+        SceneQueryStore.INSTANCE.enabled = bool(p, "api.sceneQueries", true);
+        sceneQueryBudget = Math.max(SCENE_QUERY_BUDGET_MIN, Math.min(SCENE_QUERY_BUDGET_MAX, integer(p, "api.sceneQueryBudget", SCENE_QUERY_BUDGET_DEFAULT)));
         resolutionQuality = Math.max(10, Math.min(100, integer(p, "render.resolutionQuality", resolutionQuality)));
         viewDistanceQuality = pick(p, "render.viewDistanceQuality", viewDistanceQuality, QUALITY_LEVELS);
         antiAliasingQuality = pick(p, "render.antiAliasingQuality", antiAliasingQuality, QUALITY_LEVELS);
@@ -428,6 +434,8 @@ public final class TmcgiSettings {
         m.put("weather.fogTrigger", Integer.toString(fogMode));
         m.put("weather.fogChance", Integer.toString(fogChance));
         m.put("api.translatorsOff", translatorsOff);
+        m.put("api.sceneQueries", Boolean.toString(SceneQueryStore.INSTANCE.enabled));
+        m.put("api.sceneQueryBudget", Integer.toString(sceneQueryBudget));
         m.put("render.resolutionQuality", Integer.toString(resolutionQuality));
         m.put("render.viewDistanceQuality", Integer.toString(viewDistanceQuality));
         m.put("render.antiAliasingQuality", Integer.toString(antiAliasingQuality));

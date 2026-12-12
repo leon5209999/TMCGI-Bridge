@@ -768,6 +768,79 @@ public final class TranslatorRegistry {
         }
 
         @Override
+        public dev.leon.tmcgiue.api.LightV2 lightV2(String key) {
+            return LightStore.INSTANCE.lightV2(id, key);
+        }
+
+        @Override
+        public dev.leon.tmcgiue.api.EffectV2 effectV2(String key) {
+            return EffectStore.INSTANCE.effectV2(id, key);
+        }
+
+        @Override
+        public dev.leon.tmcgiue.api.ClothV2 clothV2(String key) {
+            if (key == null) {
+                throw new IllegalArgumentException("TMCGI: a cloth needs a key");
+            }
+            return ClothStore.INSTANCE.clothV2(id, key);
+        }
+
+        @Override
+        public dev.leon.tmcgiue.api.ModelV2 modelV2(String key) {
+            return ModelStore.INSTANCE.modelV2(id, key);
+        }
+
+        @Override
+        public dev.leon.tmcgiue.api.RigV2 rigV2(String key) {
+            return RigStore.INSTANCE.rigV2(id, key);
+        }
+
+        @Override
+        public dev.leon.tmcgiue.api.RigInstanceV2 rigInstanceV2(String key, dev.leon.tmcgiue.api.RigV2 rig) {
+            return RigStore.INSTANCE.instanceV2(id, key, rig);
+        }
+
+        @Override
+        public dev.leon.tmcgiue.api.ViewV2 viewV2(String key) {
+            dev.leon.tmcgiue.api.ViewV2 view = ViewStore.INSTANCE.viewV2(id, key);
+            log("event=view translator=" + id + " key=" + key);
+            return view;
+        }
+
+        @Override
+        public dev.leon.tmcgiue.api.ScreenBufferV2 screenBufferV2(String key, dev.leon.tmcgiue.api.ScreenBuffer.Kind kind) {
+            return ViewStore.INSTANCE.screenBufferV2(id, key, kind);
+        }
+
+        @Override
+        public void lightningV2(double x, double y, double z) {
+            lightning(x / 100.0, z / 100.0, y / 100.0);
+        }
+
+        private final dev.leon.tmcgiue.api.SceneQueryV2 sceneQuery = SceneQueryStore.INSTANCE.query(new SceneQueryStore.Owner() {
+            @Override
+            public boolean active() {
+                return Entry.this.active();
+            }
+
+            @Override
+            public void run(Runnable callback) {
+                long start = System.nanoTime();
+                try {
+                    callback.run();
+                } catch (RuntimeException | LinkageError e) {
+                    reportError(e);
+                }
+                frameNanos += System.nanoTime() - start;
+            }
+        });
+
+        @Override
+        public dev.leon.tmcgiue.api.SceneQueryV2 sceneQueryV2() {
+            return sceneQuery;
+        }
+
+        @Override
         public Translator entityVisibility(int entityId, Visibility visibility) {
             VisibilityStore.INSTANCE.entity(id, entityId, visibility);
             return this;

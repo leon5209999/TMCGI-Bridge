@@ -1,6 +1,7 @@
 package dev.leon.tmcgiue.core;
 
 import dev.leon.tmcgiue.api.Mesh;
+import dev.leon.tmcgiue.api.MeshV2;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -28,6 +29,31 @@ final class MeshShapes {
     }
 
     private MeshShapes() {
+    }
+
+    /** A V2 mesh (centimetres, Unreal's axes) as one in blocks and Minecraft's axes. The corners keep their order: it is the same quad, seen the same way. */
+    static Mesh fromV2(MeshV2 mesh) {
+        if (mesh == null) {
+            return null;
+        }
+        Mesh out = new Mesh();
+        float[] c = new float[20];
+        for (int quad = 0; quad < mesh.quadCount(); quad++) {
+            for (int corner = 0; corner < 4; corner++) {
+                c[corner * 5] = mesh.corner(quad, corner, 0) / 100.0f;
+                c[corner * 5 + 1] = mesh.corner(quad, corner, 2) / 100.0f;
+                c[corner * 5 + 2] = mesh.corner(quad, corner, 1) / 100.0f;
+                c[corner * 5 + 3] = mesh.corner(quad, corner, 3);
+                c[corner * 5 + 4] = mesh.corner(quad, corner, 4);
+            }
+            out.quad(mesh.texture(quad), c, mesh.cornerColor(quad, 0), mesh.cornerColor(quad, 1), mesh.cornerColor(quad, 2), mesh.cornerColor(quad, 3));
+        }
+        for (int line = 0; line < mesh.lineCount(); line++) {
+            out.line(mesh.lineEnd(line, 0, 0) / 100.0f, mesh.lineEnd(line, 0, 2) / 100.0f, mesh.lineEnd(line, 0, 1) / 100.0f,
+                mesh.lineEnd(line, 1, 0) / 100.0f, mesh.lineEnd(line, 1, 2) / 100.0f, mesh.lineEnd(line, 1, 1) / 100.0f,
+                mesh.lineColor(line, 0), mesh.lineColor(line, 1));
+        }
+        return out;
     }
 
     /** resolve: a texture handle to the renderer's texture id (or -1). nextShape: a shape id to define again, or -1 for a new one. */

@@ -5,6 +5,7 @@ import dev.leon.tmcgiue.core.BridgeProtocol;
 import dev.leon.tmcgiue.core.ClothStore;
 import dev.leon.tmcgiue.core.EffectStore;
 import dev.leon.tmcgiue.core.LightStore;
+import dev.leon.tmcgiue.core.SceneQueryStore;
 import dev.leon.tmcgiue.core.TranslatorRegistry;
 import dev.leon.tmcgiue.core.ViewStore;
 import dev.leon.tmcgiue.core.VisibilityStore;
@@ -43,7 +44,21 @@ final class ApiFrame {
         if (!Translators.any()) {
             return;
         }
+        // The scene queries' callbacks first: the frame tasks see what came.
+        SceneQueryStore.INSTANCE.dispatch();
         TranslatorRegistry.INSTANCE.runFrameTasks();
+    }
+
+    /** An entity's interpolated x, y, z and the way its body faces (degrees), for what is attached to it; null when it is not loaded. */
+    static double[] entityPose(ClientLevel level, int id, float partialTick) {
+        Entity entity = level.getEntity(id);
+        if (entity == null || entity.isRemoved()) {
+            return null;
+        }
+        Vec3 at = entity.getPosition(partialTick);
+        // A living entity's body turns after its head; what is attached goes with the body.
+        float yaw = entity instanceof LivingEntity living ? Mth.rotLerp(partialTick, living.yBodyRotO, living.yBodyRot) : entity.getViewYRot(partialTick);
+        return new double[]{at.x, at.y, at.z, yaw};
     }
 
     /** Render thread, after the capture. */
@@ -55,39 +70,17 @@ final class ApiFrame {
         if (level != null && camera != null && camera.isInitialized()) {
             float partialTick = dev.leon.tmcgiue.TmcgiUeBridgeClient.partialTick();
             Vec3 eye = camera.getPosition();
-            byte[] lights = LightStore.INSTANCE.frame(eye.x, eye.y, eye.z, id -> {
-                Entity entity = level.getEntity(id);
-                if (entity == null || entity.isRemoved()) {
-                    return null;
-                }
-                Vec3 at = entity.getPosition(partialTick);
-                return new double[]{at.x, at.y, at.z};
-            }, TranslatorRegistry.INSTANCE::isActive, connection.epoch());
+            java.util.function.IntFunction<double[]> pose = id -> entityPose(level, id, partialTick);
+            byte[] lights = LightStore.INSTANCE.frame(eye.x, eye.y, eye.z, pose, TranslatorRegistry.INSTANCE::isActive, connection.epoch());
             if (lights != null) {
                 connection.send(lights);
             }
             EntityCapture capture = TmcgiUeBridgeClient.entityCapture();
-            byte[] effects = EffectStore.INSTANCE.frame(eye.x, eye.y, eye.z, id -> {
-                Entity entity = level.getEntity(id);
-                if (entity == null || entity.isRemoved()) {
-                    return null;
-                }
-                Vec3 at = entity.getPosition(partialTick);
-                return new double[]{at.x, at.y, at.z};
-            }, name -> capture == null ? -1 : capture.apiTexture(name), TranslatorRegistry.INSTANCE::isActive, connection.epoch());
+            byte[] effects = EffectStore.INSTANCE.frame(eye.x, eye.y, eye.z, pose, name -> capture == null ? -1 : capture.apiTexture(name), TranslatorRegistry.INSTANCE::isActive, connection.epoch());
             if (effects != null) {
                 connection.send(effects);
             }
-            byte[] cloths = ClothStore.INSTANCE.frame(eye.x, eye.y, eye.z, id -> {
-                Entity entity = level.getEntity(id);
-                if (entity == null || entity.isRemoved()) {
-                    return null;
-                }
-                Vec3 at = entity.getPosition(partialTick);
-                // A living entity's body turns after its head; the cloth goes with the body.
-                float yaw = entity instanceof LivingEntity living ? Mth.rotLerp(partialTick, living.yBodyRotO, living.yBodyRot) : entity.getViewYRot(partialTick);
-                return new double[]{at.x, at.y, at.z, yaw};
-            }, name -> capture == null ? -1 : capture.apiTexture(name), TranslatorRegistry.INSTANCE::isActive, connection.epoch());
+            byte[] cloths = ClothStore.INSTANCE.frame(eye.x, eye.y, eye.z, pose, name -> capture == null ? -1 : capture.apiTexture(name), TranslatorRegistry.INSTANCE::isActive, connection.epoch());
             if (cloths != null) {
                 connection.send(cloths);
             }
@@ -96,7 +89,8 @@ final class ApiFrame {
             viewEpoch = connection.epoch();
             ExtraViews.reset(minecraft);
         }
-        byte[] views = ViewStore.INSTANCE.frame(TranslatorRegistry.INSTANCE::isActive, connection.epoch());
+        float viewTick = TmcgiUeBridgeClient.partialTick();
+        byte[] views = ViewStore.INSTANCE.frame(id -> level == null ? null : entityPose(level, id, viewTick), TranslatorRegistry.INSTANCE::isActive, connection.epoch());
         if (views != null) {
             connection.sendUrgent(views);
         }
@@ -129,5 +123,26 @@ final class ApiFrame {
     static void connect(BridgeConnection connection) {
         TranslatorRegistry.INSTANCE.lightning = (x, y, z) -> connection.sendUrgent(BridgeProtocol.lightning(x, y, z, System.nanoTime()));
         TranslatorRegistry.INSTANCE.rendererShowing = () -> connection.isConnected() && Minecraft.getInstance().level != null;
+        SceneQueryStore.INSTANCE.link = new SceneQueryStore.Link() {
+            @Override
+            public boolean showing() {
+                return connection.isConnected() && Minecraft.getInstance().level != null;
+            }
+
+            @Override
+            public int generation() {
+                return connection.generation();
+            }
+
+            @Override
+            public int epoch() {
+                return connection.epoch();
+            }
+
+            @Override
+            public void send(byte[] frame) {
+                connection.sendUrgent(frame);
+            }
+        };
     }
 }

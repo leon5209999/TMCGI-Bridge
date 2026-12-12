@@ -5,17 +5,17 @@ package dev.leon.tmcgiue.core;
  * RENDERER_HELLO (it closes the connection when they do not work together). The renderer has its own pair. Change these with a release.
  * The release label (mod_version in gradle.properties, "Beta0.3.0-patch2") is separate. The translator API has its own version, see api.TmcgiApi.
  *
- * A patch release of the bridge alone (Beta0.3.0-patch2, 26.3 and the 1.20.1 port) keeps VERSION 0.3.0: it speaks the 0.3.0 protocol and works with the released
- * renderer 0.3.0 only, which takes bridges [0.3.0, 0.3.1) (the maintainer's decision, 2026-12-09). Raise VERSION with the next renderer release.
+ * A patch release of the bridge alone keeps VERSION (as Beta0.3.0-patch3 kept 0.3.0). 0.3.1 changed frames (quaternions, scene queries): it works with renderer 0.3.1
+ * only, and renderer 0.3.0 takes no bridge 0.3.1 (the maintainer's decision, 2026-12-11).
  */
 public final class BridgeVersion {
-    public static final String VERSION = "0.3.0";
+    public static final String VERSION = "0.3.1";
     /**
      * Renderer versions in [RENDERER_MIN, RENDERER_BELOW). Normally exactly this mod's version (a bridge goes with the renderer of the same version); a wider range
      * only in a special case, when a release is known to work with another.
      */
-    public static final String RENDERER_MIN = "0.3.0";
-    public static final String RENDERER_BELOW = "0.3.1";
+    public static final String RENDERER_MIN = "0.3.1";
+    public static final String RENDERER_BELOW = "0.3.2";
 
     private BridgeVersion() {
     }

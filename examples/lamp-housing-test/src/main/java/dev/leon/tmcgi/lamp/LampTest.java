@@ -19,11 +19,14 @@ public final class LampTest implements TmcgiTranslator {
         translator = registrar.translator("tmcgi_lamp_test:lamp", "v1+");
         new ApiTests(translator).register();
         // Particle effects are API v2: their own translator, inactive on a TMCGI with API v1 (the rest of the suite still runs there).
-        new EffectDemo(registrar.translator("tmcgi_lamp_test:effects", "v2+")).register();
+        new EffectDemo(registrar.translator("tmcgi_lamp_test:effects", "v3+")).register();
         // Dynamic textures are API v2 too: a screen to draw on.
         new ScreenDemo(registrar.translator("tmcgi_lamp_test:screen", "v2+")).register();
         // Screen buffers are API v2 too: a thermal look from the renderer's own depth and custom stencil.
         new ScreenBufferDemo(registrar.translator("tmcgi_lamp_test:thermal", "v2+")).register();
+        // Scene queries and the V2 forms are API v4.
+        new QueryTest(registrar.translator("tmcgi_lamp_test:query", "v4+")).register();
+        new V2Test(registrar.translator("tmcgi_lamp_test:v2", "v4+")).register();
         ParticleTest particles = new ParticleTest();
         translator.hookParticles(particles::capture);
         ClientTickEvents.END_CLIENT_TICK.register(particles::tick);

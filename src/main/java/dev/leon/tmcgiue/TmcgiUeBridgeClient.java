@@ -106,6 +106,8 @@ public final class TmcgiUeBridgeClient implements ClientModInitializer {
         ClientTickEvents.END_CLIENT_TICK.register(RendererLauncher::tick);
         ClientTickEvents.END_CLIENT_TICK.register(PerfRecording::tick);
         ClientTickEvents.END_CLIENT_TICK.register(FogWeather::tick);
+        // The scene queries' callbacks also while no frame is drawn.
+        ClientTickEvents.END_CLIENT_TICK.register(client -> dev.leon.tmcgiue.core.SceneQueryStore.INSTANCE.dispatch());
         LodManager lod = new LodManager(connection, tracker, config);
         ClientTickEvents.END_CLIENT_TICK.register(lod::tick);
         FarLights farLights = new FarLights(connection, config);

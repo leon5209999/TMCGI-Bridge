@@ -2707,6 +2707,13 @@ public final class EntityCapture {
         }
 
         @Override
+        public double[] entityPose(int entityId) {
+            // Also asked after the emit (lights and others on a model that follows an entity): not from rigLevel.
+            net.minecraft.client.multiplayer.ClientLevel level = Minecraft.getInstance().level;
+            return level == null ? null : ApiFrame.entityPose(level, entityId, rigPartialTick);
+        }
+
+        @Override
         public boolean firstPersonBody(int entityId) {
             return rigCamera != null && rigCamera.entity() != null && rigCamera.entity().getId() == entityId && !rigCamera.isDetached();
         }
