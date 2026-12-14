@@ -50,6 +50,11 @@ public abstract class UiView {
     public void closed() {
     }
 
+    /** Whether the game's HUD (hotbar, crosshair, chat, boss bars) is left out while this view is shown, for a bare picture beside it. */
+    public boolean hidesHud() {
+        return false;
+    }
+
     /** A text of the interface in the game's language (UiText). */
     protected String text(String key) {
         return UiText.get(host == null ? null : host.language(), key);

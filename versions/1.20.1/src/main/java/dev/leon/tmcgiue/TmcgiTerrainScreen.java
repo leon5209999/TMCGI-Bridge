@@ -92,22 +92,31 @@ final class TmcgiTerrainScreen extends TmcgiOptionsScreen {
         }
     }
 
-    /** A whole number from min to max in steps, with its text key (option.x shows the number, option.x.tooltip explains it). The renderer is told while it moves. */
+    /** A whole number from min to max in steps, with its text key (option.x shows the number, option.x.tooltip explains it). The renderer is told while it moves, or what changed does. */
     static final class IntSlider extends AbstractSliderButton {
         private final String key;
         private final int min;
         private final int max;
         private final int step;
         private final IntConsumer setter;
+        private final Runnable changed;
+        private final java.util.function.IntFunction<?> label;
         private int shown;
 
         IntSlider(String key, int min, int max, int step, IntSupplier getter, IntConsumer setter) {
+            this(key, min, max, step, getter, setter, TmcgiSettings::changedLive, v -> v);
+        }
+
+        IntSlider(String key, int min, int max, int step, IntSupplier getter, IntConsumer setter, Runnable changed,
+                java.util.function.IntFunction<?> label) {
             super(0, 0, 310, 20, Component.empty(), max > min ? Math.max(0.0, Math.min(1.0, (getter.getAsInt() - min) / (double) (max - min))) : 0.0);
             this.key = key;
             this.min = min;
             this.max = max;
             this.step = step;
             this.setter = setter;
+            this.changed = changed;
+            this.label = label;
             this.shown = Math.max(min, Math.min(max, getter.getAsInt()));
             setTooltip(Tooltip.create(TmcgiSettingsScreen.t(key + ".tooltip")));
             updateMessage();
@@ -121,7 +130,7 @@ final class TmcgiTerrainScreen extends TmcgiOptionsScreen {
 
         @Override
         protected void updateMessage() {
-            setMessage(TmcgiSettingsScreen.t(key, current()));
+            setMessage(TmcgiSettingsScreen.t(key, label.apply(current())));
         }
 
         @Override
@@ -130,7 +139,7 @@ final class TmcgiTerrainScreen extends TmcgiOptionsScreen {
             if (now != shown) {
                 shown = now;
                 setter.accept(now);
-                TmcgiSettings.changedLive();
+                changed.run();
             }
         }
     }

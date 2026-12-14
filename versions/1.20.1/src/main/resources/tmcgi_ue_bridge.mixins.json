@@ -16,6 +16,7 @@
     "ForwardingBakedModelMixin",
     "GameRendererAccessor",
     "GameRendererMixin",
+    "GuiHudMixin",
     "GuiVignetteMixin",
     "InputConstantsMixin",
     "ItemRendererMixin",

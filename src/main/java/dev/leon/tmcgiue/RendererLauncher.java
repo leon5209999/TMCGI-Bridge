@@ -237,6 +237,11 @@ final class RendererLauncher {
             // Metal keeps every texture and buffer view of the renderer in one descriptor heap of 2 MB (87381 entries), and a big view distance (about 14000 chunk
             // sections) fills it: the renderer ended with "Reached Heap Max Capacity". The heap is made before the RHI starts, so its size is set in the engine ini.
             command.add("-ini:Engine:[SystemSettings]:Metal.Bindless.ResourceDescriptorHeapSize=16777216");
+            // Metal translates the renderer's command lists on several threads: a shorter frame on the thread that submits them. Off with -norhiparallel in renderer.arguments.
+            List<String> own = List.of(config.rendererArguments.toLowerCase(java.util.Locale.ROOT).split("\\s+"));
+            if (!own.contains("-norhiparallel") && !own.contains("-rhiparallel")) {
+                command.add("-rhiparallel");
+            }
         }
         TmcgiSettings.launchedWithRayTracing = TmcgiSettings.hardwareRayTracing;
         // What the chosen frame generation needs when the renderer starts (its swap chain): the renderer says what, this only passes it on.
@@ -247,8 +252,10 @@ final class RendererLauncher {
         }
         lastExecutable = executable;
         lastConfig = config;
+        command.add(TmcgiSettings.udsArgument(config.rendererArguments));
+        command.addAll(TmcgiSettings.exposureArguments());
         for (String argument : config.rendererArguments.split("\\s+")) {
-            if (!argument.isBlank()) {
+            if (!argument.isBlank() && !TmcgiSettings.isUdsArgument(argument)) {
                 command.add(argument);
             }
         }

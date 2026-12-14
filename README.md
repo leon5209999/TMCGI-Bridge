@@ -94,10 +94,12 @@ The porting skill (`tmcgi-porting-skill-<release>.zip` on the [Releases](https:/
 ## Versions
 
 - **API**: v1, v2, v3, … The public API stays backward compatible. A translator declares the API range it works with (`"v3+"` or `"v1-v3"`) and is active when that range overlaps the Bridge's.
-- **Bridge and renderer**: x.x.x. A Bridge works with the renderer of the same version; they check each other when they connect. A fix release of the Bridge alone keeps that version and changes only its label.
+- **Bridge and renderer**: x.x.x. A Bridge works with the renderer of the same version; they check each other when they connect. A patch release (`Beta0.3.1-patch2`) keeps that version and changes only the label: any Bridge and renderer of the same version connect, but a new function of a patch may need the renderer of that patch.
 - **`main`** is always the Bridge for the newest Minecraft it supports, and may move to a newer Minecraft at any time. Older Bridges are kept as [Releases](https://github.com/leon5209999/TMCGI-Bridge/releases).
 
-This version: Bridge `Beta0.3.1` (Bridge version 0.3.1, for the renderer 0.3.1; until that renderer is released, use the Bridge of the release you have), API v4, for Minecraft 26.3 and 1.20.1 (the preview port in `versions/1.20.1`, same version and API). API v4 adds V2 forms of the objects in Unreal's axes and centimetres with full attachment (`SpaceV2`, `TransformV2`, `ModelV2`, `LightV2`, `RigV2`, `ClothV2`, `EffectV2`, `ViewV2`, `AttachmentRulesV2`), scene queries traced by the renderer (`SceneQueryV2`: rays with hits through and reflections, distances to the nearest surface) and no limit of lights per translator. API v3 added glass for models, rig layers and captured parts (`Material.GLASS`, `CapturedPart.glass`), cloth simulated by the renderer (`Cloth`, `ClothMesh`: capes, flags, curtains), downloaded textures in `Translator.texture`, and for effects a culling reach, a realistic smoke flipbook and soft edges. API v2 added particle effects (`Effect`), dynamic textures (`DynamicTexture`) and screen buffers (`ScreenBuffer`). Translators written for v1 to v3 keep working.
+This version: Bridge `Beta0.3.1-patch2` (Bridge version 0.3.1, for the renderer 0.3.1), API v4, for Minecraft 26.3 and 1.20.1 (the preview port in `versions/1.20.1`, same version and API). API v4 adds V2 forms of the objects in Unreal's axes and centimetres with full attachment (`SpaceV2`, `TransformV2`, `ModelV2`, `LightV2`, `RigV2`, `ClothV2`, `EffectV2`, `ViewV2`, `AttachmentRulesV2`), scene queries traced by the renderer (`SceneQueryV2`: rays with hits through and reflections, distances to the nearest surface) and no limit of lights per translator. API v3 added glass for models, rig layers and captured parts (`Material.GLASS`, `CapturedPart.glass`), cloth simulated by the renderer (`Cloth`, `ClothMesh`: capes, flags, curtains), downloaded textures in `Translator.texture`, and for effects a culling reach, a realistic smoke flipbook and soft edges. API v2 added particle effects (`Effect`), dynamic textures (`DynamicTexture`) and screen buffers (`ScreenBuffer`). Translators written for v1 to v3 keep working.
+
+New in `Beta0.3.1-patch2`: Weather/Exposure Settings, with a page that sets the exposure, the contrast of highlights and shadows and the sun's brightness while the renderer's picture stays in view (needs the renderer `Beta0.3.1-patch2`; an earlier 0.3.1 renderer still connects, without it); on macOS the renderer is started with parallel submission (`-rhiparallel`; write `-norhiparallel` in `renderer.arguments` to turn it off). The API is unchanged.
 
 ## Building
 
@@ -114,6 +116,7 @@ To build an example, put the Bridge jar (and, for `geckolib-tmcgi`, the GeckoLib
 ## Requirements to run
 
 - Minecraft 26.3, Fabric Loader 0.19.5 or newer, Fabric API
+- Or the preview port: Minecraft 1.20.1 with Java 17 or newer, Fabric Loader 0.14.21 or newer, Fabric API for 1.20.1 (what is tested and what is not: [PORT-STATUS.md](versions/1.20.1/PORT-STATUS.md))
 - The TMCGI renderer of the same version as the Bridge ([itch.io](https://leon-520-9999.itch.io/tmcgi-unrealengine-render))
 
 ## Licence
@@ -220,10 +223,12 @@ AI Skill 也不在本仓库中：每个版本在它的 [Releases](https://github
 ### 版本
 
 - **API**：v1、v2、v3……公开 API 保持向下兼容。翻译器声明自己支持的 API 范围（`"v3+"` 或 `"v1-v3"`），与 Bridge 提供的范围有交集时才会启用。
-- **Bridge 和渲染器**：x.x.x 格式。Bridge 只与同版本的渲染器配合使用，两者连接时会互相检查。只修 Bridge 的版本保持这个版本号，只改发布标签。
+- **Bridge 和渲染器**：x.x.x 格式。Bridge 只与同版本的渲染器配合使用，两者连接时会互相检查。补丁版（如 `Beta0.3.1-patch2`）保持这个版本号，只改发布标签：版本号相同的 Bridge 和渲染器都能连接，但补丁版的新功能可能需要同一补丁版的渲染器。
 - **`main`** 永远是针对最新 Minecraft 的 Bridge，随时可能换成更新的 Minecraft。旧版 Bridge 保留在 [Releases](https://github.com/leon5209999/TMCGI-Bridge/releases)。
 
-当前版本：Bridge `Beta0.3.1`（Bridge 版本 0.3.1，配渲染器 0.3.1；该渲染器发布前，请用你所用版本对应的 Bridge），API v4，适用于 Minecraft 26.3 和 1.20.1（预览移植版在 `versions/1.20.1`，版本和 API 相同）。API v4 新增按 Unreal 坐标轴和厘米表示、可完整附着的 V2 写法（`SpaceV2`、`TransformV2`、`ModelV2`、`LightV2`、`RigV2`、`ClothV2`、`EffectV2`、`ViewV2`、`AttachmentRulesV2`），由渲染器追踪的场景查询（`SceneQueryV2`：可穿透、可反射的射线，以及到最近表面的距离），并取消了每个翻译器的光源数量上限。API v3 新增了模型、骨骼图层和捕获部件的玻璃材质（`Material.GLASS`、`CapturedPart.glass`），由渲染器模拟的布料（`Cloth`、`ClothMesh`：披风、旗帜、窗帘），`Translator.texture` 支持下载的贴图，以及特效的剔除范围、写实烟雾序列帧和软边。API v2 新增了粒子特效（`Effect`）、动态纹理（`DynamicTexture`）和屏幕缓冲（`ScreenBuffer`）。为 v1 到 v3 写的翻译器照常可用。
+当前版本：Bridge `Beta0.3.1-patch2`（Bridge 版本 0.3.1，配渲染器 0.3.1），API v4，适用于 Minecraft 26.3 和 1.20.1（预览移植版在 `versions/1.20.1`，版本和 API 相同）。API v4 新增按 Unreal 坐标轴和厘米表示、可完整附着的 V2 写法（`SpaceV2`、`TransformV2`、`ModelV2`、`LightV2`、`RigV2`、`ClothV2`、`EffectV2`、`ViewV2`、`AttachmentRulesV2`），由渲染器追踪的场景查询（`SceneQueryV2`：可穿透、可反射的射线，以及到最近表面的距离），并取消了每个翻译器的光源数量上限。API v3 新增了模型、骨骼图层和捕获部件的玻璃材质（`Material.GLASS`、`CapturedPart.glass`），由渲染器模拟的布料（`Cloth`、`ClothMesh`：披风、旗帜、窗帘），`Translator.texture` 支持下载的贴图，以及特效的剔除范围、写实烟雾序列帧和软边。API v2 新增了粒子特效（`Effect`）、动态纹理（`DynamicTexture`）和屏幕缓冲（`ScreenBuffer`）。为 v1 到 v3 写的翻译器照常可用。
+
+`Beta0.3.1-patch2` 新增：天气/曝光设置，其中的曝光设置页可以一边看着渲染画面，一边调整曝光、高光和阴影对比以及太阳亮度（需要 `Beta0.3.1-patch2` 的渲染器；较早的 0.3.1 渲染器仍可连接，但没有这项功能）；在 macOS 上默认以并行提交启动渲染器（`-rhiparallel`；在 `renderer.arguments` 里写 `-norhiparallel` 可关闭）。API 没有变化。
 
 ### 编译
 
@@ -240,6 +245,7 @@ gradle build
 ### 运行要求
 
 - Minecraft 26.3、Fabric Loader 0.19.5 或更新版本、Fabric API
+- 或预览移植版：Minecraft 1.20.1，Java 17 或更新，Fabric Loader 0.14.21 或更新版本，1.20.1 的 Fabric API（哪些测过、哪些没测过见 [PORT-STATUS.md](versions/1.20.1/PORT-STATUS.md)）
 - 与 Bridge 同版本的 TMCGI 渲染器（[itch.io](https://leon-520-9999.itch.io/tmcgi-unrealengine-render)）
 
 ### 许可证

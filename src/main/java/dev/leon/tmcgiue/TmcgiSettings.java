@@ -49,6 +49,12 @@ public final class TmcgiSettings {
     static final int FAR_THREADS_MIN = 1, FAR_THREADS_MAX = 8, FAR_THREADS_DEFAULT = 2;
     /** The far lights' brightness (far.lightIntensity), in tenths: 0 to 6.0, 1.0 by default (the renderer's tmcgi.FarLights.Intensity; 6 until 0.3.0 was too bright). */
     static final int FAR_LIGHT_MIN = 0, FAR_LIGHT_MAX = 60, FAR_LIGHT_DEFAULT = 10;
+    /** The sun's brightness in the overworld (weather.sunIntensity), in lux: UDS's "Sun Light Intensity". */
+    static final int SUN_MIN = 0, SUN_MAX = 2500, SUN_STEP = 10, SUN_DEFAULT = 250;
+    /** The contrast kept in the highlights and in the shadows of the picture (local exposure), in hundredths: 1.00 leaves them as they are. */
+    static final int CONTRAST_MIN = 0, CONTRAST_MAX = 100, CONTRAST_STEP = 5, HIGHLIGHT_CONTRAST_DEFAULT = 10, SHADOW_CONTRAST_DEFAULT = 60;
+    /** The exposure compensation (weather.exposureCompensation), in tenths of a stop: 1.0 is twice as bright, -1.0 half as bright. */
+    static final int EXPOSURE_MIN = -30, EXPOSURE_MAX = 30, EXPOSURE_DEFAULT = 0;
     static final int[] CLOUD_MODES = {0, 1, 2, 3};
     static final String[] CLOUD_NAMES = {"cloud.background", "cloud.performance", "cloud.quality", "cloud.cinematic"};
 
@@ -57,6 +63,13 @@ public final class TmcgiSettings {
     // Weather.
     static int cloudMode;
     static boolean volumetricFog;
+    /** SUN_MIN to SUN_MAX. Taken while the game runs; renderers up to 0.3.1 take it only when they start (udsArgument). Not part of the presets. */
+    static int sunIntensity = SUN_DEFAULT;
+    /** CONTRAST_MIN to CONTRAST_MAX, in every dimension. Taken while the game runs; renderers up to 0.3.1 take them only when they start (exposureArguments). Not part of the presets. */
+    static int highlightContrast = HIGHLIGHT_CONTRAST_DEFAULT;
+    static int shadowContrast = SHADOW_CONTRAST_DEFAULT;
+    /** EXPOSURE_MIN to EXPOSURE_MAX, in every dimension. Taken while the game runs. Not part of the presets. */
+    static int exposureCompensation = EXPOSURE_DEFAULT;
     /**
      * Fog weather (FogWeather): its mode (FogWeather.MODE_*, off included), and the chance in percent (FOG_CHANCES) that fog follows when the rain stops. Minecraft
      * decides when there is fog and tells the renderer with the weather, so these never restart the renderer and are not in its SETTINGS frame.
@@ -273,6 +286,10 @@ public final class TmcgiSettings {
     private static void setDefaults() {
         cloudMode = 1;
         volumetricFog = true;
+        sunIntensity = SUN_DEFAULT;
+        highlightContrast = HIGHLIGHT_CONTRAST_DEFAULT;
+        shadowContrast = SHADOW_CONTRAST_DEFAULT;
+        exposureCompensation = EXPOSURE_DEFAULT;
         fogMode = FogWeather.MODE_REALISTIC;
         fogChance = 100;
         resolutionQuality = 50;
@@ -340,6 +357,10 @@ public final class TmcgiSettings {
         }
         cloudMode = pick(p, "weather.cloudMode", cloudMode, CLOUD_MODES);
         volumetricFog = bool(p, "weather.volumetricFog", volumetricFog);
+        sunIntensity = Math.max(SUN_MIN, Math.min(SUN_MAX, integer(p, "weather.sunIntensity", sunIntensity)));
+        highlightContrast = Math.max(CONTRAST_MIN, Math.min(CONTRAST_MAX, integer(p, "weather.highlightContrast", highlightContrast)));
+        shadowContrast = Math.max(CONTRAST_MIN, Math.min(CONTRAST_MAX, integer(p, "weather.shadowContrast", shadowContrast)));
+        exposureCompensation = Math.max(EXPOSURE_MIN, Math.min(EXPOSURE_MAX, integer(p, "weather.exposureCompensation", exposureCompensation)));
         // weather.fogTrigger: the modes of the first fog build (weather.fogWeather, weather.fogMode) were numbered otherwise and are not read.
         fogMode = pick(p, "weather.fogTrigger", fogMode, FOG_MODES);
         fogChance = pick(p, "weather.fogChance", fogChance, FOG_CHANCES);
@@ -431,6 +452,10 @@ public final class TmcgiSettings {
         Map<String, String> m = new LinkedHashMap<>();
         m.put("weather.cloudMode", Integer.toString(cloudMode));
         m.put("weather.volumetricFog", Boolean.toString(volumetricFog));
+        m.put("weather.sunIntensity", Integer.toString(sunIntensity));
+        m.put("weather.highlightContrast", Integer.toString(highlightContrast));
+        m.put("weather.shadowContrast", Integer.toString(shadowContrast));
+        m.put("weather.exposureCompensation", Integer.toString(exposureCompensation));
         m.put("weather.fogTrigger", Integer.toString(fogMode));
         m.put("weather.fogChance", Integer.toString(fogChance));
         m.put("api.translatorsOff", translatorsOff);
@@ -686,6 +711,46 @@ public final class TmcgiSettings {
             return chosen.frameGenerationLaunch();
         }
         return launchWithoutFrameGeneration;
+    }
+
+    private static final String UDS_SET = "-TMCGIUdsSet=";
+
+    /**
+     * The sky's variables for the renderer's command line: the sun's brightness (for the first frames, and for renderers up to 0.3.1, which do not take it while they
+     * run). The renderer reads only the first -TMCGIUdsSet there is, so the one of the player's own arguments (renderer.arguments) is put into this one, after the sun:
+     * what it sets counts, except for the sun, which a later renderer is told again with the settings.
+     */
+    static String udsArgument(String ownArguments) {
+        StringBuilder out = new StringBuilder(UDS_SET).append("SunLightIntensity=").append(sunIntensity);
+        for (String argument : ownArguments.split("\\s+")) {
+            if (isUdsArgument(argument)) {
+                out.append(';').append(argument.substring(UDS_SET.length()).replace("\"", ""));
+            }
+        }
+        return out.toString();
+    }
+
+    /**
+     * The contrast of the highlights and the shadows for the command line of renderers up to 0.3.1 (Unreal's local exposure), and for the first frames of later ones, which
+     * get it with the settings. Only a Development renderer reads it: a Shipping one ignores -ini on every platform (ALLOW_INI_OVERRIDE_FROM_COMMANDLINE).
+     */
+    static List<String> exposureArguments() {
+        String setting = "-ini:Engine:[SystemSettings]:r.DefaultFeature.LocalExposure.";
+        return List.of(setting + "HighlightContrastScale=" + hundredths(highlightContrast), setting + "ShadowContrastScale=" + hundredths(shadowContrast));
+    }
+
+    /** 20 as "0.20". */
+    static String hundredths(int value) {
+        return String.format(java.util.Locale.ROOT, "%.2f", value / 100.0);
+    }
+
+    /** 5 as "+0.5", -12 as "-1.2", 0 as "0.0". */
+    static String signedTenths(int value) {
+        return String.format(java.util.Locale.ROOT, value == 0 ? "%.1f" : "%+.1f", value / 10.0);
+    }
+
+    static boolean isUdsArgument(String argument) {
+        return argument.regionMatches(true, 0, UDS_SET, 0, UDS_SET.length());
     }
 
     /** The arguments to start the renderer with: the choice's, or before a renderer said what they are, the ones kept from the last time. Kept for the next time. */

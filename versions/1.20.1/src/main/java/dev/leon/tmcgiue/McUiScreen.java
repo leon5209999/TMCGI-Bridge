@@ -47,6 +47,11 @@ final class McUiScreen extends Screen implements UiHost {
         return views.peek();
     }
 
+    /** Whether screen is one of these with a view that wants the game's HUD left out (the HUD's mixin asks each frame). */
+    static boolean hidesHud(Screen screen) {
+        return screen instanceof McUiScreen own && own.view() != null && own.view().hidesHud();
+    }
+
     @Override
     public Component getTitle() {
         UiView view = view();

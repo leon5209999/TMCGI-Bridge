@@ -211,6 +211,11 @@ public final class TmcgiUeBridgeClient implements ClientModInitializer {
         return connection != null && connection.isConnected() && connection.rendererWidth() > 0 && Minecraft.getInstance().level != null;
     }
 
+    /** True while a page of the mod shows the renderer's bare picture (ExposureView): the game's HUD is not drawn. */
+    public static boolean hudHidden() {
+        return McUiScreen.hidesHud(Minecraft.getInstance().gui.screen());
+    }
+
     /**
      * True while the player uses the renderer's window (TmcgiSettings.ueWindow): its input comes to Minecraft (UeInput), Minecraft's interface goes to it, and
      * Minecraft's own window is kept out of sight (RendererWindow). Unlike overlayActive, also without a level (the menus are shown there too).

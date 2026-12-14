@@ -1,16 +1,16 @@
 # Port status — Minecraft 1.20.1
 
-Stage: 4/6 Audit (API v4 and scene queries added and audited 2026-12-11: no gap; nothing of them tested in game)
+Stage: 4/6 Audit (synced with Beta0.3.1-patch2 and audited 2026-12-13: no gap; its checklist not run in game)
 Release status: PREVIEW ONLY
-Build: none yet for Beta0.3.1 (handshake 0.3.1, renderer 0.3.1 up to before 0.3.2; API v4): compiled and unit tests passed 2026-12-11, no jar installed. Last installed: tmcgi-ue-bridge-mc1.20.1-Beta0.3.0-patch2.jar (macOS sha256 f45567b9…, Windows d85fdd67…), API v3.
-Main Bridge source: the maintainer's tree, 2026-12-11 (Minecraft 26.3, Beta0.3.1, handshake 0.3.1, API v4), ahead of GitHub's ca4b979. To do once it is published: compare with `main` and record its commit.
-Checklist: CHECKLIST.md — 414 rows; audit 414/414 (done 376, done differently 33, limitation 5, gap 0); tested macOS 0/414, Windows 0/414. On the 0.3.0-patch2 build 12 rows had passed on macOS; results do not carry over to a new build.
+Build: tmcgi-ue-bridge-mc1.20.1-Beta0.3.1-patch2.jar, sha256 810dbdb1…, 2026-12-13 (handshake 0.3.1, API v4; compiled, unit tests passed). The exposure settings need the renderer Beta0.3.1-patch2. Installed on macOS 2026-12-13, not run yet; nothing of 0.3.1 on Windows yet.
+Main Bridge source: GitHub `main` at Beta0.3.1-patch2, 2026-12-13 (Minecraft 26.3, handshake 0.3.1, API v4). Every change of the main Bridge since a23604e (Beta0.3.1) was compared with this port; nothing to sync.
+Checklist: CHECKLIST.md — 437 rows; audit 437/437 (done 397, done differently 35, limitation 5, gap 0); tested macOS 0/437, Windows 0/437. Results of earlier builds do not carry over.
 
 ## Blocking official release
 - Untested: Minecraft window (shared frame) mode and switching modes; held items and blocks; enchantment glint (armour); fog in each biome kind; tinted blocks after the tint fix; pause with moving entities, hand and particles after the partial tick fix; `/tmcgi inspect` call list; Sodium 0.5 with the terrain drop; translators on this port; models that change by place with Create casings and with Continuity on Sodium + Indium (Continuity on Fabric's own renderer passed, below).
 - Windows: started, connected and the settings buttons checked; everything else not run there (Minecraft window mode with JNA shared memory and frame sharing never run).
 - API v4 (V2 forms, attachments, scene queries): compiled and covered by unit tests of the shared code only; never run in game on this Minecraft.
-- CHECKLIST.md (414 rows): test every row on macOS and Windows (stage 5); none run on Beta0.3.1 yet.
+- CHECKLIST.md (437 rows): test every row on macOS and Windows (stage 5); none run on Beta0.3.1-patch2 yet. New there: the exposure view (the HUD left out behind it in both window modes, live preview, kept after a restart).
 
 ## Traits (stage 1)
 | Trait | Value | Evidence |
@@ -50,7 +50,8 @@ API version from `common/` unchanged (v4). V2 forms and scene queries are shared
 | Models that change by place: Continuity 3.0.0 default connected textures on glass (outline joined, no faces between blocks) | passed 2026-12-09 | not run |
 | Start and connect (renderer next to the jar, renderer's own window) | passed | passed 2026-12-09 |
 | Settings buttons that cycle (anti-aliasing, window mode and 12 more): stuck after one click, fixed 2026-12-09 (CycleButtons) | not run since fix | passed 2026-12-09 |
-| Every row of CHECKLIST.md | not built | not built |
+| Maintainer's overall check, 2026-12-13: "no problem" (no results per row). Last run in the logs: 22:56–23:00 with the build before this one and the renderer Beta0.3.1-patch2, MTR and its translator (API v4) loaded, no error of the Bridge | no problem reported | not run |
+| Every row of CHECKLIST.md | 0 of 437 recorded | 0 of 437 recorded |
 
 ## Limitations (not in this Minecraft)
 See "Features".
