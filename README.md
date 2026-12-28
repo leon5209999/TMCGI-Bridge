@@ -10,7 +10,7 @@ This repository holds:
 |---|---|
 | `src/` | The main Bridge: the mod for the newest Minecraft it supports (now 26.4.1) |
 | `common/` | Code shared by every Bridge: the translator API (`dev.leon.tmcgiue.api`) the version-free core (`dev.leon.tmcgiue.core`: protocol, connection, stores), and the mod's own pages (`dev.leon.tmcgiue.ui`: setup wizard, licences and copyright) with their texts |
-| `versions/<minecraft>/` | Ports of the Bridge to other Minecraft versions, each with its `PORT-STATUS.md`. Now: 26.3, 26.2, 1.21.11, 1.21.1 and 1.20.1, all **previews** for testers, not official releases |
+| `versions/<minecraft>/` | Ports of the Bridge to other Minecraft versions. Now: 26.3, 26.2, 1.21.11, 1.21.1 and 1.20.1 |
 | `examples/` | Example translators: `litematica-tmcgi`, `geckolib-tmcgi`, `lamp-housing-test` (an API test suite), `manpads-tmcgi` (realistic Niagara missile smoke trails, API v3), `cape-cloth-tmcgi` (players' capes as simulated cloth, API v3), `ray-ring-tmcgi` (the smallest use of scene queries, API v4) |
 
 The TMCGI renderer itself is not part of this repository; see [RENDERER-NOTICE.md](RENDERER-NOTICE.md).
@@ -97,7 +97,7 @@ The porting skill (`tmcgi-porting-skill-<release>.zip` on the [Releases](https:/
 - **Bridge and renderer**: x.x.x. A Bridge works with the renderer of the same version; they check each other when they connect. A patch release (`Beta0.3.1-patch2`) keeps that version and changes only the label: any Bridge and renderer of the same version connect, but a new function of a patch may need the renderer of that patch.
 - **`main`** is always the Bridge for the newest Minecraft it supports, and may move to a newer Minecraft at any time. It can be ahead of the last release. Older Bridges are kept as [Releases](https://github.com/leon5209999/TMCGI-Bridge/releases).
 
-This version: Bridge `Beta0.3.3` (Bridge version 0.3.3, for the renderer 0.3.3 only), API v4, for Minecraft 26.4.1, with preview ports for 26.3, 26.2, 1.21.11, 1.21.1 and 1.20.1 (same version and API). API v4 adds V2 forms of the objects in Unreal's axes and centimetres with full attachment (`SpaceV2`, `TransformV2`, `ModelV2`, `LightV2`, `RigV2`, `ClothV2`, `EffectV2`, `ViewV2`, `AttachmentRulesV2`), scene queries traced by the renderer (`SceneQueryV2`: rays with hits through and reflections, distances to the nearest surface) and no limit of lights per translator. API v3 added glass for models, rig layers and captured parts (`Material.GLASS`, `CapturedPart.glass`), cloth simulated by the renderer (`Cloth`, `ClothMesh`: capes, flags, curtains), downloaded textures in `Translator.texture`, and for effects a culling reach, a realistic smoke flipbook and soft edges. API v2 added particle effects (`Effect`), dynamic textures (`DynamicTexture`) and screen buffers (`ScreenBuffer`). Translators written for v1 to v3 keep working.
+This version: Bridge `Beta0.3.3` (Bridge version 0.3.3, for the renderer 0.3.3 only), API v4, for Minecraft 26.4.1, with ports for 26.3, 26.2, 1.21.11, 1.21.1 and 1.20.1 (same version and API). API v4 adds V2 forms of the objects in Unreal's axes and centimetres with full attachment (`SpaceV2`, `TransformV2`, `ModelV2`, `LightV2`, `RigV2`, `ClothV2`, `EffectV2`, `ViewV2`, `AttachmentRulesV2`), scene queries traced by the renderer (`SceneQueryV2`: rays with hits through and reflections, distances to the nearest surface) and no limit of lights per translator. API v3 added glass for models, rig layers and captured parts (`Material.GLASS`, `CapturedPart.glass`), cloth simulated by the renderer (`Cloth`, `ClothMesh`: capes, flags, curtains), downloaded textures in `Translator.texture`, and for effects a culling reach, a realistic smoke flipbook and soft edges. API v2 added particle effects (`Effect`), dynamic textures (`DynamicTexture`) and screen buffers (`ScreenBuffer`). Translators written for v1 to v3 keep working.
 
 New in `Beta0.3.3`: the main Bridge is for Minecraft 26.4.1, 26.3 continues as a port, and 26.2, 1.21.11 and 1.21.1 are new; a setup wizard at the first start; a page with all licences and copyright notices; a switch for the denoisers of DLSS (Ray Reconstruction) and MetalFX, where the graphics card and the renderer support them; leashes and fishing lines. It does not connect to an older renderer: update the Bridge and the renderer together. The API is unchanged.
 
@@ -122,13 +122,12 @@ The examples are for Minecraft 26.3. To build one, put the Bridge jar of `versio
 | Minecraft | Fabric Loader | Java | |
 |---|---|---|---|
 | 26.4.1 | 0.20.0 or newer | 25 | main Bridge |
-| 26.3 | 0.19.5 or newer | 25 | preview port ([status](versions/26.3/PORT-STATUS.md)) |
-| 26.2 | 0.19.3 or newer | 25 | preview port ([status](versions/26.2/PORT-STATUS.md)) |
-| 1.21.11 | 0.19.3 or newer | 21 or newer | preview port ([status](versions/1.21.11/PORT-STATUS.md)) |
-| 1.21.1 | 0.14.21 or newer | 21 or newer | preview port ([status](versions/1.21.1/PORT-STATUS.md)) |
-| 1.20.1 | 0.14.21 or newer | 17 or newer | preview port ([status](versions/1.20.1/PORT-STATUS.md)) |
+| 26.3 | 0.19.5 or newer | 25 | port |
+| 26.2 | 0.19.3 or newer | 25 | port |
+| 1.21.11 | 0.19.3 or newer | 21 or newer | port |
+| 1.21.1 | 0.14.21 or newer | 21 or newer | port |
+| 1.20.1 | 0.14.21 or newer | 17 or newer | port |
 
-  The status pages say what is tested and what is not.
 - The TMCGI renderer of the same version as the Bridge ([itch.io](https://leon-520-9999.itch.io/tmcgi-unrealengine-render))
 
 ## Licence
@@ -151,7 +150,7 @@ TMCGI Bridge 是一个 Fabric 模组，负责把 Minecraft 连接到 TMCGI 渲�
 |---|---|
 | `src/` | 主 Bridge：针对它支持的最新 Minecraft（目前是 26.4.1）的模组 |
 | `common/` | 所有 Bridge 共用的代码：翻译器 API（`dev.leon.tmcgiue.api`）、与版本无关的核心（`dev.leon.tmcgiue.core`：协议、连接、存储），以及模组自己的页面（`dev.leon.tmcgiue.ui`：设置向导、许可与版权）和它们的文字 |
-| `versions/<minecraft>/` | Bridge 到其他 Minecraft 版本的移植版，各带 `PORT-STATUS.md`。目前有 26.3、26.2、1.21.11、1.21.1 和 1.20.1，都是给测试者的**预览版**，不是正式发布 |
+| `versions/<minecraft>/` | Bridge 到其他 Minecraft 版本的移植版。目前有 26.3、26.2、1.21.11、1.21.1 和 1.20.1 |
 | `examples/` | 示例翻译器：`litematica-tmcgi`、`geckolib-tmcgi`、`lamp-housing-test`（API 测试套件）、`manpads-tmcgi`（导弹的写实 Niagara 尾烟，API v3）、`cape-cloth-tmcgi`（玩家披风的布料模拟，API v3）、`ray-ring-tmcgi`（场景查询的最小用法，API v4） |
 
 TMCGI 渲染器本身不在本仓库中，见 [RENDERER-NOTICE.md](RENDERER-NOTICE.md)。
@@ -238,7 +237,7 @@ AI Skill 也不在本仓库中：每个版本在它的 [Releases](https://github
 - **Bridge 和渲染器**：x.x.x 格式。Bridge 只与同版本的渲染器配合使用，两者连接时会互相检查。补丁版（如 `Beta0.3.1-patch2`）保持这个版本号，只改发布标签：版本号相同的 Bridge 和渲染器都能连接，但补丁版的新功能可能需要同一补丁版的渲染器。
 - **`main`** 永远是针对最新 Minecraft 的 Bridge，随时可能换成更新的 Minecraft，也可能比最近一次发布更新。旧版 Bridge 保留在 [Releases](https://github.com/leon5209999/TMCGI-Bridge/releases)。
 
-当前版本：Bridge `Beta0.3.3`（Bridge 版本 0.3.3，只能配渲染器 0.3.3），API v4，适用于 Minecraft 26.4.1，另有 26.3、26.2、1.21.11、1.21.1 和 1.20.1 的预览移植版（版本和 API 相同）。API v4 新增按 Unreal 坐标轴和厘米表示、可完整附着的 V2 写法（`SpaceV2`、`TransformV2`、`ModelV2`、`LightV2`、`RigV2`、`ClothV2`、`EffectV2`、`ViewV2`、`AttachmentRulesV2`），由渲染器追踪的场景查询（`SceneQueryV2`：可穿透、可反射的射线，以及到最近表面的距离），并取消了每个翻译器的光源数量上限。API v3 新增了模型、骨骼图层和捕获部件的玻璃材质（`Material.GLASS`、`CapturedPart.glass`），由渲染器模拟的布料（`Cloth`、`ClothMesh`：披风、旗帜、窗帘），`Translator.texture` 支持下载的贴图，以及特效的剔除范围、写实烟雾序列帧和软边。API v2 新增了粒子特效（`Effect`）、动态纹理（`DynamicTexture`）和屏幕缓冲（`ScreenBuffer`）。为 v1 到 v3 写的翻译器照常可用。
+当前版本：Bridge `Beta0.3.3`（Bridge 版本 0.3.3，只能配渲染器 0.3.3），API v4，适用于 Minecraft 26.4.1，另有 26.3、26.2、1.21.11、1.21.1 和 1.20.1 的移植版（版本和 API 相同）。API v4 新增按 Unreal 坐标轴和厘米表示、可完整附着的 V2 写法（`SpaceV2`、`TransformV2`、`ModelV2`、`LightV2`、`RigV2`、`ClothV2`、`EffectV2`、`ViewV2`、`AttachmentRulesV2`），由渲染器追踪的场景查询（`SceneQueryV2`：可穿透、可反射的射线，以及到最近表面的距离），并取消了每个翻译器的光源数量上限。API v3 新增了模型、骨骼图层和捕获部件的玻璃材质（`Material.GLASS`、`CapturedPart.glass`），由渲染器模拟的布料（`Cloth`、`ClothMesh`：披风、旗帜、窗帘），`Translator.texture` 支持下载的贴图，以及特效的剔除范围、写实烟雾序列帧和软边。API v2 新增了粒子特效（`Effect`）、动态纹理（`DynamicTexture`）和屏幕缓冲（`ScreenBuffer`）。为 v1 到 v3 写的翻译器照常可用。
 
 `Beta0.3.3` 新增：主 Bridge 改为针对 Minecraft 26.4.1，26.3 转为移植版继续维护，新增 26.2、1.21.11 和 1.21.1；首次启动时的设置向导；列出全部许可与版权声明的页面；DLSS（光线重建）和 MetalFX 的降噪开关（需要显卡和渲染器支持）；拴绳和钓鱼线。它不能连接旧版渲染器，请同时更新 Bridge 和渲染器。API 没有变化。
 
@@ -263,13 +262,12 @@ gradle build
 | Minecraft | Fabric Loader | Java | |
 |---|---|---|---|
 | 26.4.1 | 0.20.0 或更新 | 25 | 主 Bridge |
-| 26.3 | 0.19.5 或更新 | 25 | 预览移植版（[状态](versions/26.3/PORT-STATUS.md)） |
-| 26.2 | 0.19.3 或更新 | 25 | 预览移植版（[状态](versions/26.2/PORT-STATUS.md)） |
-| 1.21.11 | 0.19.3 或更新 | 21 或更新 | 预览移植版（[状态](versions/1.21.11/PORT-STATUS.md)） |
-| 1.21.1 | 0.14.21 或更新 | 21 或更新 | 预览移植版（[状态](versions/1.21.1/PORT-STATUS.md)） |
-| 1.20.1 | 0.14.21 或更新 | 17 或更新 | 预览移植版（[状态](versions/1.20.1/PORT-STATUS.md)） |
+| 26.3 | 0.19.5 或更新 | 25 | 移植版 |
+| 26.2 | 0.19.3 或更新 | 25 | 移植版 |
+| 1.21.11 | 0.19.3 或更新 | 21 或更新 | 移植版 |
+| 1.21.1 | 0.14.21 或更新 | 21 或更新 | 移植版 |
+| 1.20.1 | 0.14.21 或更新 | 17 或更新 | 移植版 |
 
-  哪些测过、哪些没测过，见各自的状态页面。
 - 与 Bridge 同版本的 TMCGI 渲染器（[itch.io](https://leon-520-9999.itch.io/tmcgi-unrealengine-render)）
 
 ### 许可证
