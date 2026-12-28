@@ -883,6 +883,7 @@ final class LodManager {
             sentRadius = -1;
             viewEnabled = false;
             sentWorld = null;
+            connection.send(BridgeProtocol.saveFormat(dev.leon.tmcgiue.core.SaveFormat.LAYOUTS, dev.leon.tmcgiue.core.SaveFormat.NAMES));
             palette.resend();
             sendPalette();
             sendNames(new ArrayList<>(answered.keySet()));

@@ -76,7 +76,14 @@ public abstract class GameRendererMixin {
                 com.mojang.blaze3d.systems.RenderSystem.getDevice().createCommandEncoder().clearColorTexture(texture, new Vector4f(0.0f, 0.0f, 0.0f, 0.0f));
             }
         } else {
-            TmcgiUeBridgeClient.drawSharedFrame(target);
+            if (!TmcgiUeBridgeClient.drawSharedFrame(target)) {
+                // No picture to show (yet). Since 26.4 Minecraft clears the target only in frames without a world, and leaves it to the world's own passes otherwise, which
+                // are dropped: the last frame's interface would stay in it.
+                var texture = target.getColorTexture();
+                if (texture != null && !texture.isClosed()) {
+                    com.mojang.blaze3d.systems.RenderSystem.getDevice().createCommandEncoder().clearColorTexture(texture, new Vector4f(0.0f, 0.0f, 0.0f, 1.0f));
+                }
+            }
             dev.leon.tmcgiue.LatencyProbe.mark(dev.leon.tmcgiue.LatencyProbe.PHASE_PICTURE);
         }
         tmcgiue$drawScreenEffects();
@@ -106,7 +113,7 @@ public abstract class GameRendererMixin {
             var target = self.mainRenderTarget();
             var encoder = RenderSystem.getDevice().createCommandEncoder();
             encoder.clearDepthTexture(target.getDepthTexture(), 0.0);
-            try (RenderPass pass = encoder.createRenderPass(() -> "TMCGI screen effects", target.getColorTextureView(), java.util.Optional.empty(), target.getDepthTextureView(), java.util.OptionalDouble.empty())) {
+            try (RenderPass pass = encoder.createRenderPass(() -> "TMCGI screen effects", net.minecraft.client.renderer.RenderPassLayouts.COLOR_DEPTH, target.getColorTextureView(), java.util.Optional.empty(), target.getDepthTextureView(), java.util.OptionalDouble.empty())) {
                 RenderSystem.bindDefaultUniforms(pass);
                 FeatureRenderDispatcher.renderAllFeatures(pass, frame);
             }

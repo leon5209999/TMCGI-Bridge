@@ -13,6 +13,8 @@ public final class MeshBuilder {
     private int[] colors = new int[64];
     private int count;
     private boolean triangles;
+    /** Vertices per primitive. */
+    private int per = 4;
     private boolean overflow;
 
     public MeshBuilder(int maxVertices) {
@@ -21,8 +23,15 @@ public final class MeshBuilder {
 
     public void begin(boolean triangles) {
         this.triangles = triangles;
+        per = triangles ? 3 : 4;
         count = 0;
         overflow = false;
+    }
+
+    /** A mesh that is not quads or triangles: build gives the vertices as they came, for Strips to make a mesh of. */
+    public void beginVertices() {
+        begin(false);
+        per = 1;
     }
 
     public void vertex(float x, float y, float z) {
@@ -64,7 +73,6 @@ public final class MeshBuilder {
 
     /** The mesh, or null when it is empty, too large, or does not fill whole primitives. */
     public NeutralMesh build() {
-        int per = triangles ? 3 : 4;
         if (overflow || count == 0 || count % per != 0) {
             return null;
         }

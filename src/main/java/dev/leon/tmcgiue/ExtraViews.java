@@ -1,10 +1,12 @@
 package dev.leon.tmcgiue;
 
 import com.mojang.blaze3d.platform.NativeImage;
+import com.mojang.blaze3d.systems.RenderSystem;
 import dev.leon.tmcgiue.core.SharedMemory;
 import dev.leon.tmcgiue.core.ViewStore;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.client.renderer.texture.ExternalTextureProvider;
+import net.minecraft.client.renderer.texture.TextureResources;
 import net.minecraft.resources.Identifier;
 import org.lwjgl.system.MemoryUtil;
 
@@ -34,7 +36,9 @@ final class ExtraViews {
     private static final class Shown {
         SharedMemory memory;
         String name;
-        DynamicTexture texture;
+        /** The picture in memory, and its texture on the graphics card. */
+        NativeImage pixels;
+        TextureResources texture;
         int width;
         int height;
         long sequence = -1;
@@ -121,34 +125,39 @@ final class ExtraViews {
             return;
         }
         if (shown.texture == null || width != shown.width || height != shown.height) {
-            if (shown.texture != null) {
-                minecraft.getTextureManager().release(Identifier.parse(ViewStore.textureId(id)));
-            }
-            shown.texture = new DynamicTexture(() -> "TMCGI view " + id, width, height, true);
+            closeTexture(minecraft, id, shown);
+            shown.pixels = new NativeImage(NativeImage.Format.RGBA, width, height, true);
+            shown.texture = TextureResources.from2dImage(() -> "TMCGI view " + id, shown.pixels);
             shown.width = width;
             shown.height = height;
-            minecraft.getTextureManager().register(Identifier.parse(ViewStore.textureId(id)), shown.texture);
-        }
-        NativeImage pixels = shown.texture.getPixels();
-        if (pixels == null) {
-            return;
+            minecraft.getTextureManager().registerProvider(Identifier.parse(ViewStore.textureId(id)), new ExternalTextureProvider(shown.texture));
         }
         int size = width * height * 4;
-        MemoryUtil.memByteBuffer(pixels.getPointer(), size).put(0, map, HEADER, size);
+        MemoryUtil.memByteBuffer(shown.pixels.getPointer(), size).put(0, map, HEADER, size);
         // Overwritten while it was copied: the next frame tries again.
         if (map.getLong(16) != before) {
             return;
         }
         shown.sequence = before;
-        shown.texture.upload();
+        shown.pixels.writeToGpuTexture(RenderSystem.getDevice().createCommandEncoder(), shown.texture.texture());
         ViewStore.INSTANCE.pictureArrived(id);
     }
 
     private static void release(Minecraft minecraft, int id, Shown shown) {
         closeMemory(shown);
+        closeTexture(minecraft, id, shown);
+    }
+
+    /** The texture manager does not close a texture that was made outside it. */
+    private static void closeTexture(Minecraft minecraft, int id, Shown shown) {
         if (shown.texture != null) {
             minecraft.getTextureManager().release(Identifier.parse(ViewStore.textureId(id)));
+            shown.texture.close();
             shown.texture = null;
+        }
+        if (shown.pixels != null) {
+            shown.pixels.close();
+            shown.pixels = null;
         }
     }
 

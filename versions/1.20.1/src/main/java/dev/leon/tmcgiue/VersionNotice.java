@@ -19,31 +19,37 @@ final class VersionNotice {
     private static final SystemToast.SystemToastIds ID = SystemToast.SystemToastIds.PERIODIC_NOTIFICATION;
     private static final Set<String> SHOWN = new HashSet<>();
 
+    /** The version the renderer said it has, null before it did; and whether it does not work with this mod. */
+    static volatile String renderer;
+    static volatile boolean mismatch;
+
     private VersionNotice() {
     }
 
     /** Connection thread. */
     static void onRendererHello(ByteBuffer buffer) {
-        String renderer = string(buffer), min = string(buffer), below = string(buffer);
+        String version = string(buffer), min = string(buffer), below = string(buffer);
         int verdict = buffer.remaining() >= 1 ? buffer.get() & 0xFF : 1;
+        renderer = version;
+        mismatch = verdict != 0;
         if (verdict == 0) {
-            TmcgiUeBridgeClient.LOGGER.info("Renderer {} (takes mods {} to below {}); this mod {}", renderer, min, below, BridgeVersion.VERSION);
+            TmcgiUeBridgeClient.LOGGER.info("Renderer {} (takes mods {} to below {}); this mod {}", version, min, below, BridgeVersion.VERSION);
             return;
         }
         TmcgiUeBridgeClient.LOGGER.error("Renderer {} (takes mods {} to below {}) and this mod {} (takes renderers {} to below {}) do not work together: verdict {}",
-            renderer, min, below, BridgeVersion.VERSION, BridgeVersion.RENDERER_MIN, BridgeVersion.RENDERER_BELOW, verdict);
+            version, min, below, BridgeVersion.VERSION, BridgeVersion.RENDERER_MIN, BridgeVersion.RENDERER_BELOW, verdict);
         String key = verdict >= 3 ? "toast.version.renderer" : "toast.version.mod";
         Minecraft client = Minecraft.getInstance();
         client.execute(() -> {
             synchronized (SHOWN) {
-                if (!SHOWN.add(renderer + "|" + verdict)) {
+                if (!SHOWN.add(version + "|" + verdict)) {
                     return;
                 }
             }
             // The renderer's version and the mod versions it takes, or this mod's version and the renderer versions it takes.
             SystemToast.add(client.getToasts(), ID, TmcgiSettingsScreen.t("toast.version.title"), verdict >= 3
-                ? TmcgiSettingsScreen.t(key, renderer, BridgeVersion.VERSION, BridgeVersion.RENDERER_MIN, BridgeVersion.RENDERER_BELOW)
-                : TmcgiSettingsScreen.t(key, BridgeVersion.VERSION, renderer, min, below));
+                ? TmcgiSettingsScreen.t(key, version, BridgeVersion.VERSION, BridgeVersion.RENDERER_MIN, BridgeVersion.RENDERER_BELOW)
+                : TmcgiSettingsScreen.t(key, BridgeVersion.VERSION, version, min, below));
         });
     }
 

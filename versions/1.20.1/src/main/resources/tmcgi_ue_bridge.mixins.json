@@ -42,7 +42,8 @@
     "VertexBufferMixin",
     "WindowAccessor",
     "WindowInvoker",
-    "WindowMixin"
+    "WindowMixin",
+    "WinScreenMixin"
   ],
   "injectors": {
     "defaultRequire": 1

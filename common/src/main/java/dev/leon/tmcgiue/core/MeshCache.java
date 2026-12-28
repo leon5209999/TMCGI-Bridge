@@ -16,13 +16,14 @@ public final class MeshCache {
     public interface Host {
         /**
          * Define a shape of quads: a new one when id is negative, else the shape with that id is replaced. Returns the id. data holds, per quad, 23 floats: the normal (3),
-         * then four corners of x, y, z, u, v. (cx, cy, cz) is the middle of the shape.
+         * then four corners of x, y, z, u, v. (cx, cy, cz) is the middle of the shape. shapeFlags: ModelStore.SHAPE_*, 0 for a surface; colors: four ARGB per quad with
+         * SHAPE_COLORS, else null.
          */
-        int defineShape(int id, int quads, float[] data, float cx, float cy, float cz);
+        int defineShape(int id, int quads, float[] data, int[] colors, int shapeFlags, float cx, float cy, float cz);
     }
 
     /**
-     * A shape and where it stands: origin is the mesh's first vertex, color the average ARGB of its vertices. rotation (row major 3 x 3) turns the shape about its origin; it is
+     * A shape and where it stands: origin is the mesh's first vertex, color the average ARGB of its vertices (white for lines: their shape has the colours). rotation (row major 3 x 3) turns the shape about its origin; it is
      * the identity unless the mesh is the shape as it was defined, turned (a part that a mod turns by turning its vertices, like Create's gears).
      */
     public record Placed(int shape, float ox, float oy, float oz, int color, float[] rotation) {
@@ -48,6 +49,8 @@ public final class MeshCache {
     public static final int MAX_SHAPES = 2048;
     /** The most shapes that are defined or replaced in one frame; past it a changed mesh keeps its old shape for the frame, a new source is not shown. */
     public static final int MAX_UPDATES_PER_FRAME = 64;
+    /** The same for leashes (small meshes, two of each leash, that change while an end moves), counted apart so that neither keeps the other waiting. */
+    public static final int MAX_LEASH_UPDATES_PER_FRAME = 128;
     /** The most vertices of one mesh (8192 quads; a shape's quad count is a uint16). Create's large water wheel alone has 1068 quads. */
     public static final int MAX_VERTICES = 32768;
 
@@ -57,6 +60,7 @@ public final class MeshCache {
     private int shapeCount;
     private long frame;
     private int updatesThisFrame;
+    private int leashUpdatesThisFrame;
     private boolean full;
     private boolean reportedFull;
 
@@ -67,6 +71,11 @@ public final class MeshCache {
     public void beginFrame() {
         frame++;
         updatesThisFrame = 0;
+        leashUpdatesThisFrame = 0;
+    }
+
+    private boolean mayUpdate(NeutralMesh mesh) {
+        return mesh.kind == NeutralMesh.Kind.LEASH ? leashUpdatesThisFrame < MAX_LEASH_UPDATES_PER_FRAME : updatesThisFrame < MAX_UPDATES_PER_FRAME;
     }
 
     /** Gives up the shapes of the sources that were not drawn in this frame. */
@@ -102,7 +111,7 @@ public final class MeshCache {
                 full = true;
                 return null;
             }
-            if (updatesThisFrame >= MAX_UPDATES_PER_FRAME) {
+            if (!mayUpdate(mesh)) {
                 if (reused != null) {
                     free.addFirst(reused);
                 }
@@ -121,15 +130,15 @@ public final class MeshCache {
             float[] rotation = rigid(source, mesh, ox, oy, oz);
             if (rotation != null) {
                 source.seen = frame;
-                return new Placed(source.id, ox, oy, oz, average(mesh.colors), rotation);
+                return new Placed(source.id, ox, oy, oz, color(mesh), rotation);
             }
-            if (updatesThisFrame < MAX_UPDATES_PER_FRAME) {
+            if (mayUpdate(mesh)) {
                 define(source.id, mesh, ox, oy, oz);
                 remember(source, mesh, hash, ox, oy, oz);
             }
         }
         source.seen = frame;
-        return new Placed(source.id, ox, oy, oz, average(mesh.colors), IDENTITY);
+        return new Placed(source.id, ox, oy, oz, color(mesh), IDENTITY);
     }
 
     /** Keeps the mesh a shape was defined from, for rigid: its vertices relative to the first, and the two vertices that span it best with the first. */
@@ -176,7 +185,7 @@ public final class MeshCache {
      */
     private static float[] rigid(Source source, NeutralMesh mesh, float ox, float oy, float oz) {
         float[] reference = source.reference;
-        if (reference == null || source.spanC == 0 || mesh.triangles != source.triangles || 3 * mesh.vertexCount != reference.length || uvHash(mesh) != source.uvHash) {
+        if (mesh.kind == NeutralMesh.Kind.LINES || reference == null || source.spanC == 0 || mesh.triangles != source.triangles || 3 * mesh.vertexCount != reference.length || uvHash(mesh) != source.uvHash) {
             return null;
         }
         float[] from = frame(reference[3 * source.spanB], reference[3 * source.spanB + 1], reference[3 * source.spanB + 2],
@@ -240,7 +249,14 @@ public final class MeshCache {
     }
 
     private int define(int id, NeutralMesh mesh, float ox, float oy, float oz) {
-        updatesThisFrame++;
+        if (mesh.kind == NeutralMesh.Kind.LEASH) {
+            leashUpdatesThisFrame++;
+        } else {
+            updatesThisFrame++;
+        }
+        if (mesh.kind == NeutralMesh.Kind.LINES) {
+            return defineLines(id, mesh, ox, oy, oz);
+        }
         int quads = mesh.triangles ? mesh.vertexCount / 3 : mesh.vertexCount / 4;
         float[] data = new float[quads * 23];
         float cx = 0.0f;
@@ -290,7 +306,60 @@ public final class MeshCache {
             }
         }
         float n = quads * 4.0f;
-        return host.defineShape(id, quads, data, cx / n, cy / n, cz / n);
+        return host.defineShape(id, quads, data, null, 0, cx / n, cy / n, cz / n);
+    }
+
+    /** Line segments, laid out as MeshShapes lays out a translator's: the normal is the direction, u the side, a hair wide (the renderer makes the width). */
+    private int defineLines(int id, NeutralMesh mesh, float ox, float oy, float oz) {
+        int lines = mesh.vertexCount / 2;
+        float[] data = new float[lines * 23];
+        int[] colors = new int[lines * 4];
+        float cx = 0.0f;
+        float cy = 0.0f;
+        float cz = 0.0f;
+        int out = 0;
+        for (int line = 0; line < lines; line++) {
+            float x0 = mesh.positions[6 * line] - ox;
+            float y0 = mesh.positions[6 * line + 1] - oy;
+            float z0 = mesh.positions[6 * line + 2] - oz;
+            float x1 = mesh.positions[6 * line + 3] - ox;
+            float y1 = mesh.positions[6 * line + 4] - oy;
+            float z1 = mesh.positions[6 * line + 5] - oz;
+            float dx = x1 - x0;
+            float dy = y1 - y0;
+            float dz = z1 - z0;
+            float length = (float) Math.sqrt(dx * dx + dy * dy + dz * dz);
+            if (length < 1.0e-9f) {
+                dx = 0.0f;
+                dy = 1.0f;
+                dz = 0.0f;
+            } else {
+                dx /= length;
+                dy /= length;
+                dz /= length;
+            }
+            boolean steep = Math.abs(dy) >= 0.9f;
+            float px = steep ? 0.0f : -dz;
+            float py = steep ? dz : 0.0f;
+            float pz = steep ? -dy : dx;
+            float hair = 0.0005f / Math.max((float) Math.sqrt(px * px + py * py + pz * pz), 1.0e-6f);
+            px *= hair;
+            py *= hair;
+            pz *= hair;
+            float[] quad = {dx, dy, dz, x0 - px, y0 - py, z0 - pz, 0, 0, x0 + px, y0 + py, z0 + pz, 1, 0, x1 + px, y1 + py, z1 + pz, 1, 1, x1 - px, y1 - py, z1 - pz, 0, 1};
+            System.arraycopy(quad, 0, data, out, quad.length);
+            out += quad.length;
+            colors[4 * line] = colors[4 * line + 1] = mesh.colors[2 * line];
+            colors[4 * line + 2] = colors[4 * line + 3] = mesh.colors[2 * line + 1];
+            cx += (x0 + x1) / 2.0f;
+            cy += (y0 + y1) / 2.0f;
+            cz += (z0 + z1) / 2.0f;
+        }
+        return host.defineShape(id, lines, data, colors, ModelStore.SHAPE_COLORS | ModelStore.SHAPE_LINES, cx / lines, cy / lines, cz / lines);
+    }
+
+    private static int color(NeutralMesh mesh) {
+        return mesh.kind == NeutralMesh.Kind.LINES ? -1 : average(mesh.colors);
     }
 
     private static long hash(NeutralMesh mesh, float ox, float oy, float oz) {
@@ -302,6 +371,9 @@ public final class MeshCache {
             h = (h ^ Math.round((mesh.positions[3 * i + 2] - oz) * 1024.0f)) * 0x100000001b3L;
             h = (h ^ Math.round(mesh.uvs[2 * i] * 4096.0f)) * 0x100000001b3L;
             h = (h ^ Math.round(mesh.uvs[2 * i + 1] * 4096.0f)) * 0x100000001b3L;
+            if (mesh.kind == NeutralMesh.Kind.LINES) {
+                h = (h ^ mesh.colors[i]) * 0x100000001b3L;
+            }
         }
         return h;
     }

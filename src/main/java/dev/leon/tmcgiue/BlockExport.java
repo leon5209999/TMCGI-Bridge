@@ -344,7 +344,7 @@ final class BlockExport {
             }
             return stateName;
         }
-        Object atlas = Minecraft.getInstance().getTextureManager().getTexture(net.minecraft.client.renderer.texture.TextureAtlas.LOCATION_BLOCKS);
+        Object atlas = RuntimeTextures.atlas(net.minecraft.client.renderer.texture.TextureAtlas.LOCATION_BLOCKS);
         if (!(atlas instanceof net.fabricmc.fabric.api.client.renderer.v1.sprite.FabricTextureAtlas fabric)) {
             return stateName;
         }
@@ -429,7 +429,7 @@ final class BlockExport {
     /** The id of a fluid's still form ("minecraft:water" for flowing water too): what fluid looks are keyed by. */
     static String fluidId(net.minecraft.world.level.material.FluidState fluid) {
         net.minecraft.world.level.material.Fluid type = fluid.getType();
-        net.minecraft.world.level.material.Fluid still = type instanceof net.minecraft.world.level.material.FlowingFluid flowing ? flowing.getSource() : type;
+        net.minecraft.world.level.material.Fluid still = type instanceof net.minecraft.world.level.material.FlowingFluid flowing ? flowing.getSource().getType() : type;
         return net.minecraft.core.registries.BuiltInRegistries.FLUID.getKey(still).toString();
     }
 
@@ -482,7 +482,7 @@ final class BlockExport {
             boolean tagLava = fluid.is(net.minecraft.tags.FluidTags.LAVA);
             dev.leon.tmcgiue.api.FluidLook fluidLook = fluidLook(fluid, id, looks);
             int kind = fluidKind(fluid, looks);
-            boolean falling = fluid.hasProperty(net.minecraft.world.level.material.FlowingFluid.FALLING) && fluid.getValue(net.minecraft.world.level.material.FlowingFluid.FALLING);
+            boolean falling = fluid.isFalling();
             // As the block's level property (LiquidBlock): a source 0, flowing 8 minus its amount, falling 8.
             int level = falling ? 8 : (fluid.isSource() ? 0 : Math.max(1, Math.min(7, 8 - fluid.getAmount())));
             // A translator's FluidLook.glowLevel wins over LAVA_GLOW_LEVEL.

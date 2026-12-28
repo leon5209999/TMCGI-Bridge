@@ -1,0 +1,6 @@
+TMCGI uses Unreal® Engine. Unreal® is a trademark or registered trademark of Epic Games, Inc. in the United States of America and elsewhere.
+
+Unreal® Engine, Copyright 1998 – 2026, Epic Games, Inc. All rights reserved.
+
+The renderer contains Unreal Engine 5.5.4, modified, in object code, under the Unreal Engine End User License Agreement:
+https://www.unrealengine.com/eula/unreal

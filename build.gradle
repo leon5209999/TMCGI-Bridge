@@ -37,11 +37,14 @@ java {
 }
 
 sourceSets {
-    // The translator API and the platform's core (common/): the same source for every Minecraft version's Bridge, free of Minecraft classes and
+    // The translator API and the platform's core (common/), with the mod's own pages (setup wizard, licences) and their texts: the same source for every Minecraft version's Bridge, free of Minecraft classes and
     // Java 17 compatible (older Minecraft versions run on Java 17). Only this file's version-specific part lives in src/.
     main {
         java {
             srcDir 'common/src/main/java'
+        }
+        resources {
+            srcDir 'common/src/main/resources'
         }
     }
     housingCheck {
@@ -88,6 +91,15 @@ def apiRangeTest = tasks.register('apiRangeTest', JavaExec) {
 }
 tasks.named('check') { dependsOn apiRangeTest }
 
+def stripTest = tasks.register('stripTest', JavaExec) {
+    group = 'verification'
+    description = 'Checks leashes and lines: their form, the limits per frame; and which renderer versions are taken.'
+    dependsOn housingCheckClasses
+    classpath = sourceSets.housingCheck.runtimeClasspath
+    mainClass = 'dev.leon.tmcgiue.core.StripTest'
+}
+tasks.named('check') { dependsOn stripTest }
+
 def effectTest = tasks.register('effectTest', JavaExec) {
     group = 'verification'
     description = 'Checks particle effects (API v2): the EFFECTS frame, modules in call order, and when definitions are sent.'
@@ -112,6 +124,24 @@ def screenBufferTest = tasks.register('screenBufferTest', JavaExec) {
     mainClass = 'dev.leon.tmcgiue.core.ScreenBufferTest'
 }
 tasks.named('check') { dependsOn screenBufferTest }
+def saveFormatTest = tasks.register('saveFormatTest', JavaExec) {
+    group = 'verification'
+    description = 'Checks the table of save formats and its SAVE_FORMAT frame.'
+    dependsOn housingCheckClasses
+    classpath = sourceSets.housingCheck.runtimeClasspath
+    mainClass = 'dev.leon.tmcgiue.core.SaveFormatTest'
+}
+tasks.named('check') { dependsOn saveFormatTest }
+
+def glintTest = tasks.register('glintTest', JavaExec) {
+    group = 'verification'
+    description = 'Checks that a glint drawn as a second model becomes a flag of the parts under it.'
+    dependsOn housingCheckClasses
+    classpath = sourceSets.housingCheck.runtimeClasspath
+    mainClass = 'dev.leon.tmcgiue.core.GlintTest'
+}
+tasks.named('check') { dependsOn glintTest }
+
 def clothTest = tasks.register('clothTest', JavaExec) {
     group = 'verification'
     description = 'Checks cloth (API v3): the grid mesh, the CLOTH frame, the axes of an attached cloth, and when definitions are sent.'
@@ -140,7 +170,7 @@ tasks.named('check') { dependsOn clothTest, apiV4Test, sceneQueryTest }
 // common/ must stay Java 17 code (Minecraft 1.20.x runs on Java 17): compiled once more at release 17 by every build.
 def commonJava17Check = tasks.register('commonJava17Check', JavaCompile) {
     group = 'verification'
-    description = 'Compiles common/ (translator API and core) at Java 17.'
+    description = 'Compiles common/ (translator API, core, setup wizard and licence page) at Java 17.'
     source = fileTree('common/src/main/java')
     classpath = sourceSets.main.compileClasspath.filter { it.name.startsWith('slf4j-api-') || it.name.startsWith('jna-') }
     destinationDirectory = layout.buildDirectory.dir('commonJava17')

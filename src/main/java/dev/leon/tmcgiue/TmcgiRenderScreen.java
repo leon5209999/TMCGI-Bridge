@@ -278,6 +278,16 @@ final class TmcgiRenderScreen extends OptionsSubScreen {
                 // The global illumination button is a different one with and without Lumen.
                 remake();
             }));
+        // The upscaler's own denoiser, for one that has it. Where it cannot be used the switch is there too, off and greyed out, and says what it needs.
+        if (upscaler != null && !upscaler.denoised().isEmpty()) {
+            net.minecraft.client.gui.components.CycleButton<Boolean> denoiser = TmcgiSettingsScreen.toggle("option.denoiser." + upscaler.id(),
+                TmcgiSettings.denoiser && upscaler.denoiserSupported(), v -> TmcgiSettings.denoiser = v);
+            if (!upscaler.denoiserSupported()) {
+                denoiser.active = false;
+                denoiser.setTooltip(net.minecraft.client.gui.components.Tooltip.create(TmcgiSettingsScreen.t("option.denoiser." + upscaler.id() + ".unsupported")));
+            }
+            list.addBig(denoiser);
+        }
         // Only for an upscaler that can generate frames here: Off and its multipliers. In Minecraft's window it shows Off and cannot be changed (the player's choice
         // is kept for the renderer's window, see TmcgiSettings.effectiveFrameGeneration).
         if (upscaler != null && !upscaler.frameGeneration().isEmpty()) {

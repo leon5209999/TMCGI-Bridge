@@ -201,6 +201,13 @@ public final class BridgeProtocol {
      */
     public static final int BIOME_COLORS = 39;
     /**
+     * SAVE_FORMAT 47 (SaveFormat): how the chunks in the region files are written, before the first FAR_WORLD of a connection. uint8 count of layouts, the oldest first (the first from 0),
+     * per layout int32 the data version it starts at, uint8 biome bits (0 to 4: a section has 2^bits biomes along each axis), uint8 flags (1: a packed index goes on into the next
+     * long); then uint16 count of names, per name uint16 length + UTF-8 the name in the file, uint16 length + UTF-8 the one the renderer knows. A renderer without it reads the
+     * layouts it has built in, and one that gets none does too.
+     */
+    public static final int SAVE_FORMAT = 47;
+    /**
      * Where a frame (40, 41, 43, 45; since 0.3.1) says "quaternion", it is float32 x, y, z, w of a unit quaternion in Unreal's axes (x forward, y right, z up; Minecraft's x, z
      * and y): an FQuat as it is. What it turns points along +x when it is the identity.
      *
@@ -746,6 +753,29 @@ public final class BridgeProtocol {
             for (int k = 1; k <= 3; k++) {
                 buffer.put((byte) (c[k] >> 16)).put((byte) (c[k] >> 8)).put((byte) c[k]);
             }
+        }
+        return buffer.array();
+    }
+
+    /** SAVE_FORMAT of a table (SaveFormat). */
+    public static byte[] saveFormat(List<SaveFormat.Layout> layouts, java.util.Map<String, String> names) {
+        List<byte[]> texts = new java.util.ArrayList<>();
+        int size = 1 + layouts.size() * 6 + 2;
+        for (java.util.Map.Entry<String, String> name : names.entrySet()) {
+            for (String text : List.of(name.getKey(), name.getValue())) {
+                byte[] bytes = text.getBytes(StandardCharsets.UTF_8);
+                texts.add(bytes);
+                size += 2 + bytes.length;
+            }
+        }
+        ByteBuffer buffer = frame(SAVE_FORMAT, size);
+        buffer.put((byte) layouts.size());
+        for (SaveFormat.Layout layout : layouts) {
+            buffer.putInt(layout.fromDataVersion()).put((byte) layout.biomeBits()).put((byte) (layout.spanning() ? 1 : 0));
+        }
+        buffer.putShort((short) names.size());
+        for (byte[] text : texts) {
+            buffer.putShort((short) text.length).put(text);
         }
         return buffer.array();
     }

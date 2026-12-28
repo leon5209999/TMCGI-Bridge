@@ -64,7 +64,8 @@ final class UiCapture {
         }
         GpuBuffer readback = buffer;
         inFlight.incrementAndGet();
-        device.createCommandEncoder().copyTextureToBuffer(texture, readback, 0L, () -> finish(readback, width, height, size), 0);
+        device.createCommandEncoder().copyTextureToBuffer(texture, readback, 0L, 0);
+        RenderSystem.queueFencedTask(() -> finish(readback, width, height, size));
     }
 
     private int captured;

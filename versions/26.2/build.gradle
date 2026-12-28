@@ -1,0 +1,50 @@
+plugins {
+    id 'net.fabricmc.fabric-loom' version "${loom_version}"
+}
+
+group = project.maven_group
+version = project.mod_version
+
+base { archivesName = project.archives_base_name }
+
+repositories { mavenCentral() }
+
+dependencies {
+    minecraft "com.mojang:minecraft:${project.minecraft_version}"
+    implementation "net.fabricmc:fabric-loader:${project.loader_version}"
+    implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+}
+
+processResources {
+    inputs.property 'version', project.version
+    filesMatching('fabric.mod.json') { expand 'version': project.version }
+}
+
+jar {
+    // The bridge is MIT licensed: the license goes into the jar, as Fabric mods usually do.
+    from('../../LICENSE') { rename { "${it}_${project.base.archivesName.get()}" } }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.release = 25
+    options.encoding = 'UTF-8'
+}
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_25
+    targetCompatibility = JavaVersion.VERSION_25
+    withSourcesJar()
+}
+
+sourceSets {
+    // The translator API, the core and the mod's own pages (setup wizard, licences): the same source as every other Minecraft version's Bridge (../../common), Java 17 and free of Minecraft classes.
+    // Its checks (the core tests, commonJava17Check) run in the main project's build.
+    main {
+        java {
+            srcDir '../../common/src/main/java'
+        }
+        resources {
+            srcDir '../../common/src/main/resources'
+        }
+    }
+}

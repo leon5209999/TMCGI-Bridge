@@ -12,6 +12,7 @@ import dev.leon.tmcgiue.core.TranslatorRegistry;
 import dev.leon.tmcgiue.core.VisibilityStore;
 import dev.leon.tmcgiue.core.MeshCache;
 import dev.leon.tmcgiue.core.NeutralMesh;
+import dev.leon.tmcgiue.core.Strips;
 import dev.leon.tmcgiue.platform.CustomGeometryRecorder;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
@@ -98,13 +99,10 @@ public final class EntityCapture {
         final Identifier location;
         long next;
         int tries;
-        /** The texture that was registered under the name at the last try: it is read again only when that changed (a download that finished, a mod that replaced it). */
-        Object tried;
 
-        PendingTexture(Identifier location, long next, Object tried) {
+        PendingTexture(Identifier location, long next) {
             this.location = location;
             this.next = next;
-            this.tried = tried;
         }
     }
     /** Mesh capture: the recorder is the version specific part (platform), the cache is not (core). */
@@ -770,6 +768,10 @@ public final class EntityCapture {
                 recordText((PoseStack) args[0], (Float) args[1], (Float) args[2], (net.minecraft.util.FormattedCharSequence) args[3], (Integer) args[7], (Integer) args[9]);
                 return null;
             }
+            if (name.equals("submitLeash") && args != null && args.length == 2) {
+                recordLeash((PoseStack) args[0], (EntityRenderState.LeashState) args[1]);
+                return null;
+            }
             if (name.equals("submitFlame") && args != null && args.length == 3) {
                 recordFlame((PoseStack) args[0], (EntityRenderState) args[1], (Quaternionf) args[2]);
                 return null;
@@ -821,10 +823,15 @@ public final class EntityCapture {
                 return;
             }
         }
+        // The glint alone (see isGlintOnly): as a mesh of its own it would be an opaque shell.
+        if (isGlintOnly(renderType)) {
+            return;
+        }
         currentRenderType = renderTypeName(renderType);
         currentDrawnBy = renderer.getClass().getName();
         try {
-            NeutralMesh mesh = geometry.capture(stack, renderType, renderer);
+            // A fishing line is the one thing drawn as lines that is taken: what mods draw as lines is left out, as before.
+            NeutralMesh mesh = geometry.capture(stack, renderType, renderer, currentSource instanceof net.minecraft.world.entity.projectile.FishingHook);
             if (mesh == null) {
                 if (geometry.overflowed()) {
                     MissedReport.INSTANCE.failure("custom_geometry_too_large " + renderTypeName(renderType), "more than " + MeshCache.MAX_VERTICES + " vertices, drawn by " + renderer.getClass().getName());
@@ -834,9 +841,13 @@ public final class EntityCapture {
                 }
                 return;
             }
+            if (mesh.kind == NeutralMesh.Kind.LINES) {
+                placeStrip(mesh);
+                return;
+            }
             int flags = flagsOf(renderType);
             Identifier location = textureLocation(renderType);
-            if (location != null && !isEndPortal(renderType) && registeredTexture(location) instanceof net.minecraft.client.renderer.texture.TextureAtlas atlas) {
+            if (location != null && !isEndPortal(renderType) && RuntimeTextures.atlas(location) instanceof net.minecraft.client.renderer.texture.TextureAtlas atlas) {
                 recordAtlasMesh(mesh, atlas, flags);
                 return;
             }
@@ -867,6 +878,24 @@ public final class EntityCapture {
             currentDrawnBy = null;
             currentRenderType = null;
         }
+    }
+
+    /** A leash, as LeashFeatureRenderer draws it: from the leashed entity's offset to its holder. */
+    private void recordLeash(PoseStack stack, EntityRenderState.LeashState leash) {
+        if (!out.recording()) {
+            return;
+        }
+        float[] pose = new Matrix4f(stack.last().pose()).translate((float) leash.offset.x, (float) leash.offset.y, (float) leash.offset.z).get(new float[16]);
+        NeutralMesh strip = Strips.leash(pose, (float) (leash.end.x - leash.start.x), (float) (leash.end.y - leash.start.y), (float) (leash.end.z - leash.start.z), leash.slack);
+        for (NeutralMesh shade : Strips.ribbon(strip)) {
+            placeStrip(shade);
+        }
+    }
+
+    /** A leash or a fishing line (core Strips): no texture; the leash is a surface like any other, a line has Minecraft's width on screen. */
+    private void placeStrip(NeutralMesh mesh) {
+        placeMesh(mesh, -1, mesh.kind == NeutralMesh.Kind.LINES
+            ? Strips.lineFlags(Minecraft.getInstance().getWindow().getWidth(), TmcgiSettings.renderScale()) : 0);
     }
 
     /** Records a mesh of custom geometry as a shape of the mesh cache, placed at its first vertex. */
@@ -934,12 +963,7 @@ public final class EntityCapture {
     /**
      * The core asks for a shape to be defined, or replaced when it has an id: it becomes a cube frame like the others (the id is the cube's place in cubeFrames).
      * A renderer that gets a cube frame for an id it has takes the new shape and shows it on the next entity frame.
-     */
-    private int defineShape(int existing, int quads, float[] data, float cx, float cy, float cz) {
-        return defineShape(existing, quads, data, null, 0, cx, cy, cz);
-    }
-
-    /**
+     *
      * shapeFlags (ModelStore.SHAPE_*) other than 0 extend the CUBE frame: the count gets bit 15, a byte of the flags follows it, and with SHAPE_COLORS every corner
      * has a uint32 ARGB after its u v (colors holds four per quad).
      */
@@ -996,6 +1020,12 @@ public final class EntityCapture {
         if (Translators.any() && Translators.renderTypeClaimed(renderTypeName(renderType))) {
             return;
         }
+        if (!mask && isGlintOnly(renderType)) {
+            int glint = flagsOf(renderType) & FLAG_GLINT_MASK;
+            textureOf(glint == FLAG_GLINT_ARMOR ? ItemFeatureRenderer.ENCHANTED_GLINT_ARMOR : ItemFeatureRenderer.ENCHANTED_GLINT_ITEM);
+            out.markModel(model, poseOf(stack), glint, FLAG_GLINT_MASK | NO_GLINT);
+            return;
+        }
         // Minecraft poses a model only when it draws it (the feature renderer calls setupAnim just before renderToBuffer), and this
         // frame's drawing never happens: without this the parts keep the pose of whichever entity or frame was posed last.
         try {
@@ -1030,6 +1060,7 @@ public final class EntityCapture {
             return;
         }
         currentRenderType = renderTypeName(renderType);
+        out.beginModel(model, poseOf(stack));
         stack.pushPose();
         if (mask) {
             lowerMask(stack);
@@ -1042,6 +1073,7 @@ public final class EntityCapture {
             walk(model.root(), stack, texture, flags, overlay, color);
         } finally {
             maskSources = null;
+            out.endModel();
             currentRenderType = null;
             currentLayer++;
             stack.popPose();
@@ -1384,7 +1416,7 @@ public final class EntityCapture {
     }
 
     private static net.fabricmc.fabric.api.client.renderer.v1.sprite.SpriteFinder blockSpriteFinder() {
-        Object atlas = Minecraft.getInstance().getTextureManager().getTexture(net.minecraft.client.renderer.texture.TextureAtlas.LOCATION_BLOCKS);
+        Object atlas = RuntimeTextures.atlas(net.minecraft.client.renderer.texture.TextureAtlas.LOCATION_BLOCKS);
         return atlas instanceof net.fabricmc.fabric.api.client.renderer.v1.sprite.FabricTextureAtlas fabric ? fabric.spriteFinder() : null;
     }
 
@@ -1529,7 +1561,7 @@ public final class EntityCapture {
     /**
      * The texture of a palette coloured slot (a PalettedTextureManager.Handle: worn armour trims since 26.x): the slot's pixels as a texture of their own, so that the
      * model's uv (those of the slot, as with a sprite) fit. Only public interfaces: the handle's texture (textureLocation, from TextureManager.getTexture) and its corners
-     * (UvMapping.getU and getV of 0 and 1). The manager's textures exist only on the graphics card (an atlas) or, when it is full, as a DynamicTexture; the atlas is
+     * (UvMapping.getU and getV of 0 and 1). The manager's textures (an atlas, or one of a slot's own when it is full) exist only on the graphics card; they are
      * read back (TextureUtil.writeAsPNG, keeping the alpha) and the slot cut out a frame or two later (drainPaletted). Until then, and if it cannot be read, the part is untextured. Render thread.
      */
     private int palettedTexture(net.minecraft.client.resources.palette.PalettedTextureManager.Handle handle) {
@@ -1550,18 +1582,11 @@ public final class EntityCapture {
         textureFrames.add(pngTextureFrame(id, name, new byte[0]));
         try {
             // Registered by the manager before the model was drawn with it (its render type names it), so getTexture finds it and registers nothing.
-            Object texture = Minecraft.getInstance().getTextureManager().getTexture(location);
-            if (texture instanceof net.minecraft.client.renderer.texture.DynamicTexture dynamic && dynamic.getPixels() != null) {
-                textureFrames.set(id, pngTextureFrame(id, name, cutOut(dynamic.getPixels(), u0, v0, u1, v1, key)));
-            } else if (texture instanceof net.minecraft.client.renderer.texture.AbstractTexture gpu && gpu.getTexture() != null) {
-                // Read back as it is: the texture's own dump (Dumpable) makes the transparent pixels opaque black for viewing, which covered the armour under the trim.
-                java.nio.file.Path directory = java.nio.file.Files.createTempDirectory("tmcgi-paletted");
-                com.mojang.blaze3d.platform.TextureUtil.writeAsPNG(directory, "slot", gpu.getTexture(), 0, color -> color);
-                palettedReads.put(id, new PalettedRead(directory, name, u0, v0, u1, v1, System.nanoTime() + PALETTED_READ_NANOS));
-            } else if (REPORTED.add("paletted-kind:" + location)) {
-                TmcgiUeBridgeClient.LOGGER.warn("The palette coloured texture {} is of a kind that cannot be read ({}): the part stays untextured", location,
-                    texture.getClass().getName());
-            }
+            var texture = Minecraft.getInstance().getTextureManager().getTexture(location).textureView().texture();
+            // Read back as it is: the texture's own dump makes the transparent pixels opaque black for viewing, which covered the armour under the trim.
+            java.nio.file.Path directory = java.nio.file.Files.createTempDirectory("tmcgi-paletted");
+            com.mojang.blaze3d.platform.TextureUtil.writeAsPNG(directory, "slot", texture, 0, color -> color);
+            palettedReads.put(id, new PalettedRead(directory, name, u0, v0, u1, v1, System.nanoTime() + PALETTED_READ_NANOS));
         } catch (Exception e) {
             if (REPORTED.add("paletted-read:" + key)) {
                 TmcgiUeBridgeClient.LOGGER.warn("The palette coloured texture {} could not be read", key, e);
@@ -2007,7 +2032,7 @@ public final class EntityCapture {
             if (baseSizeOf(frame) == 0) {
                 frame = textureFrame(done.id(), done.location(), true);
                 if (baseSizeOf(frame) == 0) {
-                    pendingTextures.put(done.id(), new PendingTexture(done.location(), System.nanoTime() + TEXTURE_RETRY_NANOS, registeredTexture(done.location())));
+                    pendingTextures.put(done.id(), new PendingTexture(done.location(), System.nanoTime() + TEXTURE_RETRY_NANOS));
                 }
             }
             textureFrames.set(done.id(), frame);
@@ -2025,14 +2050,15 @@ public final class EntityCapture {
         while (iterator.hasNext()) {
             var entry = iterator.next();
             PendingTexture pending = entry.getValue();
-            if (now < pending.next) {
+            // Its pixels are on their way from the graphics card: taken as soon as they are there.
+            boolean arrived = RuntimeTextures.arrived(pending.location);
+            if (!arrived && (now < pending.next || RuntimeTextures.reading(pending.location))) {
                 continue;
             }
             int id = entry.getKey();
             Object texture = registeredTexture(pending.location);
-            // Reading the same texture again would give the same nothing (and a ReloadableTexture loads, a Dumpable writes files, every time).
-            byte[] frame = texture == pending.tried ? null : textureFrame(id, pending.location, true);
-            pending.tried = texture;
+            // The same texture too: its pixels may have gone to the particles, which ask for the same names (a result is handed out once).
+            byte[] frame = texture == null ? null : textureFrame(id, pending.location, true);
             if (frame != null && baseSizeOf(frame) > 0) {
                 textureFrames.set(id, frame);
                 replacedTextures.add(id);
@@ -2246,60 +2272,32 @@ public final class EntityCapture {
     private static final Field TEXTURES_BY_PATH = field(net.minecraft.client.renderer.texture.TextureManager.class, "byPath");
 
     /** The texture registered under the name, or null; unlike TextureManager.getTexture it does not register a missing one (which would load the missing texture under the name). */
-    private static Object registeredTexture(Identifier location) {
+    private static net.minecraft.client.renderer.texture.TextureHandle registeredTexture(Identifier location) {
         try {
-            return ((Map<?, ?>) TEXTURES_BY_PATH.get(Minecraft.getInstance().getTextureManager())).get(location);
+            var manager = Minecraft.getInstance().getTextureManager();
+            return ((Map<?, ?>) TEXTURES_BY_PATH.get(manager)).containsKey(location) ? manager.getTexture(location) : null;
         } catch (IllegalAccessException e) {
             return null;
         }
     }
 
     /**
-     * The pixels of a texture that was made at run time (skins and capes, also those that mods download), written as a png; empty if they cannot be had (yet). The GPU copy
-     * cannot be read back (the textures are made without copy source use), so the pixels come from the texture's own image: the one a DynamicTexture keeps, the one a
-     * ReloadableTexture loads (most textures of mods are one), or what a Dumpable texture writes out.
+     * The pixels of a texture that was made at run time (skins and capes, also those that mods download), written as a png; empty if they cannot be had (yet). They are read back
+     * from the graphics card: the first call starts that and has nothing, a call a frame or two later has them (RuntimeTextures.reading and arrived). An atlas is not one image
+     * for the renderer (its sprites are sent one by one).
      */
     static byte[] readRuntimeTexture(Identifier location) {
-        Object texture = registeredTexture(location);
+        if (RuntimeTextures.atlas(location) != null) {
+            return new byte[0];
+        }
         try {
-            if (texture instanceof net.minecraft.client.renderer.texture.DynamicTexture dynamic && dynamic.getPixels() != null) {
-                return encodePng(dynamic.getPixels());
-            }
-            if (texture instanceof net.minecraft.client.renderer.texture.ReloadableTexture reloadable) {
-                try (net.minecraft.client.renderer.texture.TextureContents contents = reloadable.loadContents(Minecraft.getInstance().getResourceManager())) {
-                    if (contents.image() != null) {
-                        return encodePng(contents.image());
-                    }
-                } catch (java.io.IOException | RuntimeException e) {
-                    // Falls through to the dump.
-                }
-            }
-            // An atlas is not one image for the renderer (its sprites are sent one by one), and dumping it writes every mip of a very large image.
-            if (texture instanceof net.minecraft.client.renderer.texture.Dumpable dumpable && !(texture instanceof net.minecraft.client.renderer.texture.TextureAtlas)) {
-                java.nio.file.Path directory = java.nio.file.Files.createTempDirectory("tmcgi-texture");
-                try {
-                    dumpable.dumpContents(location, directory);
-                    try (var files = java.nio.file.Files.list(directory)) {
-                        java.nio.file.Path png = files.filter(file -> file.toString().endsWith(".png")).sorted().findFirst().orElse(null);
-                        if (png != null) {
-                            return java.nio.file.Files.readAllBytes(png);
-                        }
-                    }
-                } finally {
-                    try (var files = java.nio.file.Files.list(directory)) {
-                        for (java.nio.file.Path file : (Iterable<java.nio.file.Path>) files::iterator) {
-                            java.nio.file.Files.deleteIfExists(file);
-                        }
-                    }
-                    java.nio.file.Files.deleteIfExists(directory);
-                }
-            }
+            return RuntimeTextures.read(location, registeredTexture(location));
         } catch (Exception e) {
             if (REPORTED.add("runtime-texture:" + location)) {
                 TmcgiUeBridgeClient.LOGGER.warn("The run-time texture {} could not be read", location, e);
             }
+            return new byte[0];
         }
-        return new byte[0];
     }
 
     static byte[] readResource(Identifier location) {
@@ -2347,6 +2345,8 @@ public final class EntityCapture {
     private static final int FLAG_GLINT_ARMOR = 0x800;
     private static final int FLAG_GLINT_ENTITY = 0xC00;
     private static final int FLAG_GLINT_MASK = 0xC00;
+    /** Parts with one of these flags are drawn with a material that has no glint (the guide and the glass master). */
+    private static final int NO_GLINT = 0x1000 | dev.leon.tmcgiue.core.ModelStore.FLAG_GLASS;
     /** True while the camera's own entity is recorded in first person. */
     private boolean shadowOnly;
     /** True while an entity drawn as a flat picture is recorded: see isFlat. */
@@ -2550,8 +2550,7 @@ public final class EntityCapture {
     private void packSurface(int id, String name, dev.leon.tmcgiue.api.Surface surface) {
         packedSurfaces.put(name, surface);
         Map<String, Identifier> files = new HashMap<>();
-        net.minecraft.client.renderer.texture.TextureAtlas atlas =
-            registeredTexture(net.minecraft.client.renderer.texture.TextureAtlas.LOCATION_BLOCKS) instanceof net.minecraft.client.renderer.texture.TextureAtlas a ? a : null;
+        net.minecraft.client.renderer.texture.TextureAtlas atlas = RuntimeTextures.atlas(net.minecraft.client.renderer.texture.TextureAtlas.LOCATION_BLOCKS);
         for (dev.leon.tmcgiue.api.Surface.Source source : new dev.leon.tmcgiue.api.Surface.Source[] {surface.base(), surface.normalSource(), surface.roughnessSource(),
             surface.metallicSource(), surface.specularSource(), surface.emissionSource(), surface.occlusionSource()}) {
             if (source == null || source.name() == null || files.containsKey(source.name())) {
@@ -2608,7 +2607,7 @@ public final class EntityCapture {
             if (id == null) {
                 return -1;
             }
-            if (registeredTexture(net.minecraft.client.renderer.texture.TextureAtlas.LOCATION_BLOCKS) instanceof net.minecraft.client.renderer.texture.TextureAtlas atlas) {
+            if (RuntimeTextures.atlas(net.minecraft.client.renderer.texture.TextureAtlas.LOCATION_BLOCKS) instanceof net.minecraft.client.renderer.texture.TextureAtlas atlas) {
                 TextureAtlasSprite sprite = atlas.getSprite(id);
                 if (sprite != null && sprite != atlas.missingSprite()) {
                     SpriteTexture texture = spriteTexture(sprite);
@@ -2784,6 +2783,22 @@ public final class EntityCapture {
         } catch (IllegalAccessException e) {
             return false;
         }
+    }
+
+    /**
+     * The enchantment glint drawn over a model as the same model again, with the glint as its only texture. It becomes a flag of the model under it (EntityRecords.markModel).
+     * 26.4.1: only trimmed armour (trimmed_armor_glint) and shields with a pattern (patterned_shield_glint) do it, the others have the glint in their own render type.
+     */
+    private static boolean isGlintOnly(RenderType renderType) {
+        if (renderType == null || !String.valueOf(renderTypeName(renderType)).contains("glint")) {
+            return false;
+        }
+        Identifier texture = textureLocation(renderType);
+        return ItemFeatureRenderer.ENCHANTED_GLINT_ARMOR.equals(texture) || ItemFeatureRenderer.ENCHANTED_GLINT_ITEM.equals(texture);
+    }
+
+    private static float[] poseOf(PoseStack stack) {
+        return stack.last().pose().get(new float[16]);
     }
 
     private static boolean isWaterMask(RenderType renderType) {

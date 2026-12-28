@@ -289,7 +289,9 @@ final class FrameShare {
             scaleTarget = new TextureTarget("TMCGI renderer frame", width, height, texture.getFormat(), target.getDepthTexture().getFormat());
         }
         copyPicture(scaleTarget.getColorTexture());
-        scaleTarget.blitAndBlendToTexture(target.getColorTextureView(), target.getDepthTextureView());
+        // It is blended in: over black, not over the last frame (since 26.4 Minecraft does not clear the target in frames with a world).
+        com.mojang.blaze3d.systems.RenderSystem.getDevice().createCommandEncoder().clearColorTexture(texture, new org.joml.Vector4f(0.0f, 0.0f, 0.0f, 1.0f));
+        scaleTarget.blitAndBlendToTexture(target.getColorTextureView());
         return true;
     }
 

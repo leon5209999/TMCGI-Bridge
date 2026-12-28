@@ -9,13 +9,13 @@ package dev.leon.tmcgiue.core;
  * only, and renderer 0.3.0 takes no bridge 0.3.1 (the maintainer's decision, 2026-12-11).
  */
 public final class BridgeVersion {
-    public static final String VERSION = "0.3.1";
+    public static final String VERSION = "0.3.3";
     /**
      * Renderer versions in [RENDERER_MIN, RENDERER_BELOW). Normally exactly this mod's version (a bridge goes with the renderer of the same version); a wider range
      * only in a special case, when a release is known to work with another.
      */
-    public static final String RENDERER_MIN = "0.3.1";
-    public static final String RENDERER_BELOW = "0.3.2";
+    public static final String RENDERER_MIN = "0.3.3";
+    public static final String RENDERER_BELOW = "0.3.4";
 
     private BridgeVersion() {
     }

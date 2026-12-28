@@ -1,0 +1,75 @@
+tmcgi	TMCGI Bridge	MIT	tmcgi-bridge.txt
+tmcgi	TMCGI Renderer	© Leon Li	tmcgi-renderer.txt
+tmcgi	Unreal Engine	© Epic Games	unreal-engine.txt
+graphics	NVIDIA DLSS / NGX	NVIDIA RTX SDKs	nvidia-dlss-ngx.txt
+graphics	NVIDIA Streamline	MIT	nvidia-streamline.txt
+graphics	NVIDIA Aftermath / NVAPI	NVIDIA	nvidia-aftermath-nvapi.txt
+graphics	AMD FSR	AMD, MIT	amd-fsr.txt
+graphics	AMD GPU Services	MIT	amd-gpu-services.txt
+graphics	Intel XeSS	Intel	intel-xess.txt
+graphics	Intel XeSS: third parties		intel-xess-third-parties.txt
+graphics	MetalFX for Unreal	MIT	metalfx-for-unreal.txt
+graphics	Apple metal-cpp	Apache 2.0	apple-metal-cpp.txt
+graphics	Microsoft DirectX	Microsoft	microsoft-directx.txt
+libraries	ACES	A.M.P.A.S.	aces.txt
+libraries	AHEasing	Unlicense	aheasing.txt
+libraries	Animation Compression Library	MIT	animation-compression-library.txt
+libraries	atomic_queue	MIT	atomic-queue.txt
+libraries	Bend Screen Space Shadows	Apache 2.0	bend-screen-space-shadows.txt
+libraries	BLAKE3	CC0 / Apache 2.0	blake3.txt
+libraries	CityHash	MIT	cityhash.txt
+libraries	Clipper2	BSL 1.0	clipper2.txt
+libraries	CubeMapGen	BSD	cubemapgen.txt
+libraries	curl	curl	curl.txt
+libraries	Eigen	MPL 2.0	eigen.txt
+libraries	FAAArrayQueue	BSD	faaarrayqueue.txt
+libraries	FastXML	MIT	fastxml.txt
+libraries	FreeType	FTL	freetype.txt
+libraries	fTetWild	MPL 2.0	ftetwild.txt
+libraries	geometry3Sharp / geometry3cpp	BSL 1.0	geometry3sharp-geometry3cpp.txt
+libraries	Geometric Tools Engine	BSL 1.0	geometric-tools-engine.txt
+libraries	GGX	Apache 2.0	ggx.txt
+libraries	Guidelines Support Library	MIT	guidelines-support-library.txt
+libraries	Halton samplers	MIT	halton-samplers.txt
+libraries	HarfBuzz	Old MIT	harfbuzz.txt
+libraries	ICU	Unicode	icu.txt
+libraries	Imath	BSD	imath.txt
+libraries	Intel Extensions Framework	MIT	intel-extensions-framework.txt
+libraries	Intel ISPC	BSD	intel-ispc.txt
+libraries	Intel ITT API	BSD	intel-itt-api.txt
+libraries	Intel Threading Building Blocks	Apache 2.0	intel-threading-building-blocks.txt
+libraries	JavaScriptCore	BSD	javascriptcore.txt
+libraries	libjpeg-turbo	IJG, BSD	libjpeg-turbo.txt
+libraries	libpas	BSD	libpas.txt
+libraries	libpng	libpng	libpng.txt
+libraries	libsamplerate	BSD	libsamplerate.txt
+libraries	LibTIFF	libtiff	libtiff.txt
+libraries	LLVM coroutine header	Apache 2.0	llvm-coroutine-header.txt
+libraries	LZ4	BSD	lz4.txt
+libraries	MikkTSpace	zlib	mikktspace.txt
+libraries	mimalloc	MIT	mimalloc.txt
+libraries	Mozilla CA certificates	MPL 2.0	mozilla-ca-certificates.txt
+libraries	msdfgen	MIT	msdfgen.txt
+libraries	NanoSVG	zlib	nanosvg.txt
+libraries	nghttp2	MIT	nghttp2.txt
+libraries	Ogg / Vorbis	BSD	ogg-vorbis.txt
+libraries	OpenEXR	BSD	openexr.txt
+libraries	OpenGL headers	Khronos	opengl-headers.txt
+libraries	OpenSSL	OpenSSL	openssl.txt
+libraries	Opus	BSD	opus.txt
+libraries	PLCrashReporter	MIT, Apache 2.0	plcrashreporter.txt
+libraries	pm4-bitap	BSD	pm4-bitap.txt
+libraries	Recast Navigation	zlib	recast-navigation.txt
+libraries	RtAudio	MIT	rtaudio.txt
+libraries	Separable SSS	BSD	separable-sss.txt
+libraries	sse_mathfun	zlib	sse-mathfun.txt
+libraries	stb_image_resize2	MIT	stb-image-resize2.txt
+libraries	Voro++	BSD	voro.txt
+libraries	Vulkan headers	Apache 2.0	vulkan-headers.txt
+libraries	Vulkan Memory Allocator	MIT	vulkan-memory-allocator.txt
+libraries	xatlas	MIT	xatlas.txt
+libraries	xxHash	BSD	xxhash.txt
+libraries	zlib	zlib	zlib.txt
+fonts	Droid Sans	Apache 2.0	droid-sans.txt
+fonts	Noto	OFL 1.1	noto.txt
+fonts	Roboto	Apache 2.0	roboto.txt

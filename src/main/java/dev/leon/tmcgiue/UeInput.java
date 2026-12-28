@@ -67,7 +67,7 @@ public final class UeInput {
                 if (scancode >= 0 && scancode < KEY_DOWN.length) {
                     KEY_DOWN[scancode] = action != 0;
                 }
-                enqueue(() -> Minecraft.getInstance().keyboardHandler.keyPress(handle(), action, new KeyEvent(scancode, keycode, modifiers)));
+                enqueue(() -> Minecraft.getInstance().keyboardHandler.keyPress(handle(), action, new KeyEvent(scancode, keycode, modifiers, action == 2)));
             }
             case TEXT -> {
                 String text = string(in);

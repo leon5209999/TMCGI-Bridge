@@ -1,7 +1,6 @@
 package dev.leon.tmcgiue;
 
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
-import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -43,7 +42,7 @@ final class FrameRateHud {
         said = true;
     }
 
-    private static void draw(GuiGraphicsExtractor graphics, DeltaTracker delta) {
+    private static void draw(GuiGraphicsExtractor graphics) {
         if (!TmcgiSettings.showFrameRate || !said || System.nanoTime() - saidAt > STALE_NANOS) {
             return;
         }

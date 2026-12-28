@@ -91,11 +91,15 @@ final class ChunkPreloader {
         }
     }
 
-    /** A generating chunk's future ended: ok with whether the chunk was a full chunk of the game already (not the status that is generated here), and the chunk (to write it). */
-    private record Completion(Entry entry, boolean ok, boolean fullAlready, ChunkAccess chunk) {
+    /** A generating chunk's future ended: ok with whether the chunk was a full chunk of the game already (not the status that is generated here). */
+    private record Completion(Entry entry, boolean ok, boolean fullAlready) {
     }
 
     private record SaveCheck(Entry entry, boolean present) {
+    }
+
+    /** A chunk that was made but could not be written yet: a worldgen thread may be writing into it (canWrite). */
+    private record Unwritten(ServerLevel level, long pos) {
     }
 
     private final BridgeConnection connection;
@@ -109,6 +113,8 @@ final class ChunkPreloader {
     private final ConcurrentLinkedQueue<Completion> completions = new ConcurrentLinkedQueue<>();
     private final ConcurrentLinkedQueue<SaveCheck> saveChecks = new ConcurrentLinkedQueue<>();
     private final ConcurrentLinkedQueue<Entry[]> flushed = new ConcurrentLinkedQueue<>();
+    /** From the server thread back to the worker, which hands them over again in its next step. */
+    private final ConcurrentLinkedQueue<Unwritten> unwritten = new ConcurrentLinkedQueue<>();
 
     // The state below is the worker's alone.
     private final LinkedHashSet<Long> wanted = new LinkedHashSet<>();
@@ -270,6 +276,7 @@ final class ChunkPreloader {
         completions.clear();
         saveChecks.clear();
         flushed.clear();
+        unwritten.clear();
         flushing = false;
     }
 
@@ -285,22 +292,65 @@ final class ChunkPreloader {
         return -ChunkStatus.getDistance(TARGET);
     }
 
-    /** On the server thread: the chunks are written to the chunk storage (ChunkMap.save, what the game's unloading uses); the flush (flushSaved) puts them in the region files. */
-    private static void writeChunks(MinecraftServer server, ServerLevel level, List<ChunkAccess> chunks) {
+    /**
+     * On the server thread: the chunks are written to the chunk storage (ChunkMap.save, what the game's unloading uses); the flush (flushSaved) puts them in the region files.
+     * A chunk that a worldgen thread may still be writing into is not touched: it comes back in unwritten, and the next step tries it again.
+     */
+    private void writeChunks(MinecraftServer server, ServerLevel level, List<Long> chunks) {
         if (chunks.isEmpty()) {
             return;
         }
-        List<ChunkAccess> copy = new ArrayList<>(chunks);
+        List<Long> copy = new ArrayList<>(chunks);
         server.execute(() -> {
             ChunkMapInvoker map = (ChunkMapInvoker) (Object) level.getChunkSource().chunkMap;
-            for (ChunkAccess chunk : copy) {
+            for (long pos : copy) {
                 try {
-                    map.tmcgiue$save(chunk);
+                    ChunkHolder holder = map.tmcgiue$updatingHolder(pos);
+                    // Let go of by the game, which writes it by itself.
+                    if (holder == null) {
+                        continue;
+                    }
+                    if (!canWrite(map, holder)) {
+                        unwritten.add(new Unwritten(level, pos));
+                        continue;
+                    }
+                    // What the game has there now: the chunk may have become a full one since.
+                    ChunkAccess chunk = holder.getLastAvailable();
+                    if (chunk != null) {
+                        map.tmcgiue$save(chunk);
+                    }
                 } catch (RuntimeException e) {
-                    TmcgiUeBridgeClient.LOGGER.warn("Terrain preloading: chunk {} could not be written", chunk.getPos(), e);
+                    TmcgiUeBridgeClient.LOGGER.warn("Terrain preloading: chunk {} could not be written", new ChunkPos(pos), e);
                 }
             }
         });
+    }
+
+    /**
+     * Server thread: whether nobody is working on the chunk. A neighbour's features write into the chunk from a worldgen thread, and in this version two threads in one
+     * section are an exception on both, which on the worldgen thread ends the game (Util.onThreadException). The game's own condition here (ChunkHolder.getChunkToSave)
+     * waits for the chunks a neighbour needs, not for the neighbour's features themselves, so they are asked about: the features of the chunk and of the eight around it
+     * (as far as features reach) are done or not begun. They are only begun on this thread, so none begins between this and the writing.
+     */
+    private static boolean canWrite(ChunkMapInvoker map, ChunkHolder holder) {
+        if (!holder.getChunkToSave().isDone()) {
+            return false;
+        }
+        ChunkPos pos = holder.getPos();
+        for (int dz = -1; dz <= 1; dz++) {
+            for (int dx = -1; dx <= 1; dx++) {
+                long key = ChunkPos.asLong(pos.x + dx, pos.z + dz);
+                ChunkHolder near = map.tmcgiue$updatingHolder(key);
+                if (near == null) {
+                    near = map.tmcgiue$pendingUnloads().get(key);
+                }
+                // A status that was not begun answers with a finished future.
+                if (near != null && !near.getFutureIfPresentUnchecked(TARGET).isDone()) {
+                    return false;
+                }
+            }
+        }
+        return true;
     }
 
     private static void releaseTickets(MinecraftServer server, ServerLevel level, List<Long> chunks) {
@@ -391,7 +441,7 @@ final class ChunkPreloader {
             if (error != null) {
                 TmcgiUeBridgeClient.LOGGER.warn("Terrain preloading: tickets could not be added", error);
                 for (Entry entry : entries) {
-                    completions.add(new Completion(entry, false, false, null));
+                    completions.add(new Completion(entry, false, false));
                 }
                 return;
             }
@@ -401,17 +451,17 @@ final class ChunkPreloader {
                 try {
                     future = cache.getChunkFuture(ChunkPos.getX(entry.pos), ChunkPos.getZ(entry.pos), TARGET, true);
                 } catch (RuntimeException e) {
-                    completions.add(new Completion(entry, false, false, null));
+                    completions.add(new Completion(entry, false, false));
                     continue;
                 }
                 future.whenComplete((result, failure) -> {
                     if (failure != null || result == null || result.left().isEmpty()) {
-                        completions.add(new Completion(entry, false, false, null));
+                        completions.add(new Completion(entry, false, false));
                         return;
                     }
                     ChunkAccess chunk = result.left().orElse(null);
                     boolean full = chunk != null && chunk.getStatus() == ChunkStatus.FULL;
-                    completions.add(new Completion(entry, true, full, chunk));
+                    completions.add(new Completion(entry, true, full));
                 });
             }
         }, worker);
@@ -421,7 +471,15 @@ final class ChunkPreloader {
         List<Long> release = new ArrayList<>();
         List<Long> failed = new ArrayList<>();
         List<Long> loaded = new ArrayList<>();
-        List<ChunkAccess> write = new ArrayList<>();
+        List<Long> write = new ArrayList<>();
+        Unwritten again;
+        while ((again = unwritten.poll()) != null) {
+            // Not one of a world or a dimension that was left, nor one that is done with (given up, or written by the game).
+            Entry entry = active.get(again.pos());
+            if (again.level() == level && entry != null && entry.state == RELEASED) {
+                write.add(again.pos());
+            }
+        }
         Completion completion;
         while ((completion = completions.poll()) != null) {
             Entry entry = completion.entry();
@@ -448,9 +506,7 @@ final class ChunkPreloader {
                 entry.state = RELEASED;
                 entry.releasedAt = now;
                 entry.nextCheck = now + 200;
-                if (completion.chunk() != null) {
-                    write.add(completion.chunk());
-                }
+                write.add(entry.pos);
             }
         }
         for (Entry entry : new ArrayList<>(active.values())) {
@@ -462,7 +518,8 @@ final class ChunkPreloader {
         }
         // Written before the tickets are taken back (the server runs its tasks in order), not left to the game's unloading: a chunk stays loaded while
         // a ticket within about 8 chunks keeps it, and the next chunks started are its neighbours, so they would not be written (they would wait, then time out as failed).
-        // A neighbour's features may still reach into the chunk after this: it is then unsaved again, and the game writes it once more when it unloads.
+        // Not while a neighbour's features may be writing into the chunk (canWrite): then it is tried again in the next steps, or the game writes it as it unloads.
+        // Features that reach into the chunk after this make it unsaved again, and the game writes it once more when it unloads.
         writeChunks(server, level, write);
         releaseTickets(server, level, release);
         if (!failed.isEmpty()) {

@@ -41,15 +41,16 @@ import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * The far terrain in a world of a server (with "allow terrain preloading" on): the mod has no region files there, so the chunks the player's own game receives are kept in
- * region files of its own, in the game folder (tmcgi/farcache/&lt;server&gt;/&lt;world&gt;/&lt;dimension&gt;/region/r.x.z.mca, the format of a saved world), and the renderer reads those as it reads a
+ * region files of its own, in the game folder (tmcgi/farcache/&lt;server&gt;/&lt;dimension&gt;/region/r.x.z.mca, the format of a saved world), and the renderer reads those as it reads a
  * saved world's (FAR_WORLD). What the player has been to is there the next time, and the far terrain shows it from further away than the server sends.
  * <p>
  * The client thread does the least: when a chunk comes in (and when it goes), it copies the paletted containers of its sections (a few microseconds each; nothing else is read of the
  * chunk), and a thread of its own turns the copies into the chunk's NBT (Minecraft's own codecs, the same layout the game saves) and writes it. When the writer is behind, chunks
  * are dropped rather than kept (they come again, or not: only a cache). Block changes since the chunk came in are in the copy made when it goes.
  * <p>
- * The world is the level's hashed seed, not only the server and dimension: the worlds behind one address of a proxy network
- * (BungeeCord, Velocity: a lobby, a survival world) have the same dimension names, and their chunks would go into the same files, the far terrain showing both at once.
+ * A world is known only by the server's address and its dimension: since 26.4 the server no longer sends the hashed seed that told the worlds behind one address apart.
+ * Known limit: the worlds of a proxy network (BungeeCord, Velocity: a lobby, a survival world) with the same dimension names share their files, and so does a
+ * server that starts a new world: the far terrain shows the old chunks until the player has been near them.
  * <p>
  * Only blocks and biomes are kept: no light, no entities. It is a cache of what the server showed, never of anything the server did not send; deleting the folder loses nothing but time.
  */
@@ -130,9 +131,7 @@ final class ChunkCache {
 
     private static Path folderOf(ServerData server, ClientLevel level) {
         String id = level.dimension().identifier().toString().replace(':', '_').replaceAll("[^A-Za-z0-9_.-]", "_");
-        long seed = ((dev.leon.tmcgiue.mixin.BiomeManagerAccessor) level.getBiomeManager()).tmcgiue$biomeZoomSeed();
-        return FabricLoader.getInstance().getGameDir().resolve("tmcgi").resolve("farcache").resolve(serverKey(server)).resolve("world-" + HexFormat.of().toHexDigits(seed))
-            .resolve(id).resolve("region");
+        return FabricLoader.getInstance().getGameDir().resolve("tmcgi").resolve("farcache").resolve(serverKey(server)).resolve(id).resolve("region");
     }
 
     /** A folder name for the server: its address (as the player typed it, lower case), cleaned, and a short hash of it (two addresses that clean to the same text stay apart). */
@@ -259,7 +258,7 @@ final class ChunkCache {
         root.putInt("xPos", snapshot.x());
         root.putInt("zPos", snapshot.z());
         root.putInt("yPos", snapshot.minSectionY());
-        root.putString("Status", "minecraft:full");
+        root.putString("status", "minecraft:full");
         root.put("sections", sections);
         RegionFile region = regionFile(snapshot);
         try (DataOutputStream out = region.getChunkDataOutputStream(new ChunkPos(snapshot.x(), snapshot.z()))) {

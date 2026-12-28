@@ -18,7 +18,6 @@ import net.minecraft.world.level.chunk.status.ChunkStatus;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.Vec3;
 
-import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.HashMap;
@@ -58,6 +57,11 @@ final class SectionTracker {
     private record Event(int kind, long key) {
     }
 
+    /** The four chunks beside a chunk, x and z. */
+    private static final int[][] NEIGHBOURS = {{-1, 0}, {1, 0}, {0, -1}, {0, 1}};
+    /** How long a new chunk waits for the ones beside it, in ticks. */
+    private static final int NEIGHBOUR_WAIT_TICKS = 20;
+
     private static final int LOADED = 0;
     private static final int UNLOADED = 1;
     private static final int CHANGED = 2;
@@ -81,7 +85,10 @@ final class SectionTracker {
     /** Per chunk, the section indices the renderer has been told hold nothing but air, and the ones it has been told are buried in opaque blocks. */
     private final HashMap<Long, BitSet> sentAir = new HashMap<>();
     private final HashMap<Long, BitSet> sentBuried = new HashMap<>();
-    private final ArrayDeque<Long> chunkQueue = new ArrayDeque<>();
+    /** The chunks whose sections are still to be queued, and the tick each was added in. */
+    private final HashMap<Long, Integer> chunkQueue = new HashMap<>();
+    /** The chunks sent while Minecraft did not have all four chunks beside them (NEIGHBOURS), a bit for each that was missing: their sides there were made against air. */
+    private final HashMap<Long, Integer> openSides = new HashMap<>();
     /**
      * The sections of the new chunks, the one nearest to the camera where it is now first, above the ground or below it alike: the renderer decides the order it
      * bakes them in, and the cave the player is in comes as soon as the ground above it.
@@ -269,6 +276,7 @@ final class SectionTracker {
         regionCache = null;
 
         long start = System.nanoTime();
+        closeOpenSides();
         queueNewChunks();
         finishBuilt();
         retryDeferred(false, start);
@@ -312,7 +320,16 @@ final class SectionTracker {
         while ((event = events.poll()) != null) {
             switch (event.kind) {
                 case LOADED -> loadedChunks.add(event.key);
-                case UNLOADED -> loadedChunks.remove(event.key);
+                case UNLOADED -> {
+                    loadedChunks.remove(event.key);
+                    // It may be another one when it comes back: the chunks beside it are sent again then.
+                    for (int side = 0; side < NEIGHBOURS.length; side++) {
+                        long beside = chunkKey(chunkKeyX(event.key) - NEIGHBOURS[side][0], chunkKeyZ(event.key) - NEIGHBOURS[side][1]);
+                        if (sentChunks.contains(beside) && !chunkQueue.containsKey(beside)) {
+                            openSides.merge(beside, 1 << side, (a, b) -> a | b);
+                        }
+                    }
+                }
                 case CHANGED -> {
                     if (sentChunks.contains(chunkKey(sectionKeyX(event.key), sectionKeyZ(event.key)))) {
                         // Only a change near the player is sent at once. Farther away (water that flows, blocks that grow) the changes can be thousands in a
@@ -421,6 +438,7 @@ final class SectionTracker {
         sentAir.clear();
         sentBuried.clear();
         chunkQueue.clear();
+        openSides.clear();
         sectionQueue.clear();
         urgent.clear();
         lazy.clear();
@@ -455,25 +473,38 @@ final class SectionTracker {
         return null;
     }
 
-    /** Queues the sections of the newly sent chunks, the chunk nearest to the player right now first, whatever order they were queued in. */
+    /**
+     * Queues the sections of the newly sent chunks, the chunk nearest to the player right now first, whatever order they were queued in. A chunk waits until Minecraft has
+     * the four beside it, as the sections' borders are theirs: sent before, it would be sent and baked again for each of them. Not longer than NEIGHBOUR_WAIT_TICKS.
+     */
     private void queueNewChunks() {
-        for (int queued = 0; queued < MAX_CHUNKS_PER_TICK && !chunkQueue.isEmpty(); queued++) {
-            long chunk = chunkQueue.peek();
-            if (cameraPosition != null) {
-                double bestDistance = Double.MAX_VALUE;
-                for (long candidate : chunkQueue) {
-                    double dx = (chunkKeyX(candidate) << 4) + 8 - cameraPosition.x;
-                    double dz = (chunkKeyZ(candidate) << 4) + 8 - cameraPosition.z;
-                    double distance = dx * dx + dz * dz;
-                    if (distance < bestDistance) {
-                        bestDistance = distance;
-                        chunk = candidate;
-                    }
-                }
+        if (level == null || chunkQueue.isEmpty()) {
+            return;
+        }
+        List<Long> ready = new ArrayList<>();
+        for (Iterator<Map.Entry<Long, Integer>> it = chunkQueue.entrySet().iterator(); it.hasNext(); ) {
+            Map.Entry<Long, Integer> entry = it.next();
+            if (!sentChunks.contains(entry.getKey())) {
+                it.remove();
+            } else if (tickCounter - entry.getValue() >= NEIGHBOUR_WAIT_TICKS || missingNeighbours(entry.getKey()) == 0) {
+                ready.add(entry.getKey());
             }
+        }
+        if (cameraPosition != null && ready.size() > 1) {
+            Vec3 camera = cameraPosition;
+            ready.sort(java.util.Comparator.comparingDouble(key -> {
+                double dx = (chunkKeyX(key) << 4) + 8 - camera.x;
+                double dz = (chunkKeyZ(key) << 4) + 8 - camera.z;
+                return dx * dx + dz * dz;
+            }));
+        }
+        for (long chunk : ready.subList(0, Math.min(ready.size(), MAX_CHUNKS_PER_TICK))) {
             chunkQueue.remove(chunk);
-            if (!sentChunks.contains(chunk) || level == null) {
-                continue;
+            int missing = missingNeighbours(chunk);
+            if (missing != 0) {
+                openSides.put(chunk, missing);
+            } else {
+                openSides.remove(chunk);
             }
             int chunkX = chunkKeyX(chunk);
             int chunkZ = chunkKeyZ(chunk);
@@ -485,7 +516,41 @@ final class SectionTracker {
             for (int i = 0; i < level.getSectionsCount(); i++) {
                 sectionQueue.add(sectionKey(chunkX, minSection + i, chunkZ));
             }
-            queueNeighbourRefresh(chunkX, chunkZ);
+        }
+    }
+
+    /** Which of the four chunks beside this one Minecraft does not have (a bit for each of NEIGHBOURS). */
+    private int missingNeighbours(long chunk) {
+        int missing = 0;
+        for (int side = 0; side < NEIGHBOURS.length; side++) {
+            if (level.getChunkSource().getChunk(chunkKeyX(chunk) + NEIGHBOURS[side][0], chunkKeyZ(chunk) + NEIGHBOURS[side][1], ChunkStatus.FULL, false) == null) {
+                missing |= 1 << side;
+            }
+        }
+        return missing;
+    }
+
+    /** Sends the chunks again that were sent without a chunk beside them, now that it is there. */
+    private void closeOpenSides() {
+        if (level == null || openSides.isEmpty()) {
+            return;
+        }
+        for (Iterator<Map.Entry<Long, Integer>> it = openSides.entrySet().iterator(); it.hasNext(); ) {
+            Map.Entry<Long, Integer> entry = it.next();
+            if (!sentChunks.contains(entry.getKey())) {
+                it.remove();
+                continue;
+            }
+            int left = entry.getValue() & missingNeighbours(entry.getKey());
+            if (left == entry.getValue()) {
+                continue;
+            }
+            refreshChunk(chunkKeyX(entry.getKey()), chunkKeyZ(entry.getKey()));
+            if (left == 0) {
+                it.remove();
+            } else {
+                entry.setValue(left);
+            }
         }
     }
 
@@ -587,18 +652,14 @@ final class SectionTracker {
         return dx * dx + dy * dy + dz * dz < URGENT_RANGE * URGENT_RANGE;
     }
 
-    private void queueNeighbourRefresh(int chunkX, int chunkZ) {
-        int[][] offsets = {{-1, 0}, {1, 0}, {0, -1}, {0, 1}};
-        for (int[] offset : offsets) {
-            int neighbourX = chunkX + offset[0];
-            int neighbourZ = chunkZ + offset[1];
-            BitSet sent = sentSections.get(chunkKey(neighbourX, neighbourZ));
-            if (sent == null) {
-                continue;
-            }
-            int minSection = level.getMinSectionY();
-            for (int i = sent.nextSetBit(0); i >= 0; i = sent.nextSetBit(i + 1)) {
-                lazy.add(sectionKey(neighbourX, minSection + i, neighbourZ));
+    /** Queues what the renderer has of a chunk, or is about to get (in the pool, or waiting for its models), once more. */
+    private void refreshChunk(int chunkX, int chunkZ) {
+        BitSet sent = sentSections.get(chunkKey(chunkX, chunkZ));
+        int minSection = level.getMinSectionY();
+        for (int i = 0; i < level.getSectionsCount(); i++) {
+            long key = sectionKey(chunkX, minSection + i, chunkZ);
+            if (sent != null && sent.get(i) || building.containsKey(key) || deferred.containsKey(key)) {
+                lazy.add(key);
             }
         }
     }
@@ -651,7 +712,7 @@ final class SectionTracker {
         candidates.sort((a, b) -> Long.compare(a[0], b[0]));
         for (long[] candidate : candidates) {
             sentChunks.add(candidate[1]);
-            chunkQueue.add(candidate[1]);
+            chunkQueue.put(candidate[1], tickCounter);
         }
 
         Iterator<Long> it = sentChunks.iterator();
@@ -664,6 +725,8 @@ final class SectionTracker {
                 sentAir.remove(key);
                 sentBuried.remove(key);
                 sentHeights.remove(key);
+                chunkQueue.remove(key);
+                openSides.remove(key);
                 connection.send(BridgeProtocol.chunkRemove(chunkKeyX(key), chunkKeyZ(key)));
             }
         }

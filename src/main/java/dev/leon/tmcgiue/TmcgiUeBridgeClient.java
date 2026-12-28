@@ -103,6 +103,7 @@ public final class TmcgiUeBridgeClient implements ClientModInitializer {
         ClientTickEvents.END_CLIENT_TICK.register(DhProbe::tick);
         ClientTickEvents.END_CLIENT_TICK.register(BackendNotice::tick);
         ClientTickEvents.END_CLIENT_TICK.register(TranslatorNotice::tick);
+        ClientTickEvents.END_CLIENT_TICK.register(TmcgiWizard::tick);
         ClientTickEvents.END_CLIENT_TICK.register(RendererLauncher::tick);
         ClientTickEvents.END_CLIENT_TICK.register(PerfRecording::tick);
         ClientTickEvents.END_CLIENT_TICK.register(FogWeather::tick);
@@ -248,8 +249,7 @@ public final class TmcgiUeBridgeClient implements ClientModInitializer {
         // a third frame is on the way and the renderer's game thread, render thread and GPU work side by side.
         int sync = TmcgiSettings.effectiveFrameSync();
         int behind = sync == TmcgiSettings.FRAME_SYNC_FULL ? 1 : 2;
-        frameShare.draw(target, sync != TmcgiSettings.FRAME_SYNC_OFF && sentFrame >= behind ? sentFrame - behind : -1);
-        return true;
+        return frameShare.draw(target, sync != TmcgiSettings.FRAME_SYNC_OFF && sentFrame >= behind ? sentFrame - behind : -1);
     }
 
     /** The number of the pose of the frame being drawn now. */

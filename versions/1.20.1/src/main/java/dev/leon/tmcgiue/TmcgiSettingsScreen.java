@@ -94,11 +94,13 @@ public class TmcgiSettingsScreen extends TmcgiOptionsScreen {
         list.addBig(Button.builder(t("button.postProcess"), b -> minecraft.setScreen(new TmcgiPostProcessScreen(this))).build());
         list.addBig(Button.builder(t("button.unreal"), b -> minecraft.setScreen(new TmcgiUnrealEngineScreen(this))).build());
         list.addBig(Button.builder(t("button.translators"), b -> minecraft.setScreen(new TmcgiTranslatorsScreen(this))).build());
+        list.addBig(Button.builder(t("button.wizard"), b -> minecraft.setScreen(TmcgiWizard.screen(fresh(), false))).tooltip(tip("button.wizard")).build());
         list.addBig(Button.builder(t("button.reset"), b -> {
             TmcgiSettings.resetToDefaults();
             // The preset button shows the settings: open the page again.
             minecraft.setScreen(new TmcgiSettingsScreen(lastScreen));
         }).tooltip(tip("button.reset")).build());
+        list.addBig(Button.builder(t("button.licenses"), b -> minecraft.setScreen(McUiScreen.open(fresh(), new dev.leon.tmcgiue.ui.LicensesView()))).tooltip(tip("button.licenses")).build());
     }
 
     /** A button that cycles through the levels (their values and names are parallel arrays) and reports the new value. name is a key of t. */

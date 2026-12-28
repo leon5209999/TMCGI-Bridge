@@ -510,7 +510,8 @@ final class ChunkPreloader {
                 level.getChunkSource().chunkMap.read(pos).whenComplete((tag, failure) -> {
                     boolean present = false;
                     if (failure == null && tag != null && tag.isPresent()) {
-                        present = reachedTarget(tag.get().getStringOr("Status", ""));
+                        // "status" since 26.4; a chunk not saved since an upgrade still has the older name.
+                        present = reachedTarget(tag.get().getStringOr("status", tag.get().getStringOr("Status", "")));
                     }
                     saveChecks.add(new SaveCheck(entry, present));
                 });

@@ -3,8 +3,10 @@ package dev.leon.tmcgiue.core;
 import java.io.ByteArrayOutputStream;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -21,6 +23,7 @@ import java.util.Map;
 public final class EntityRecords {
     /** Record layout: int32 entity, part key, shape, texture, flags, ARGB colour, overlay, then 12 floats (3 x 4 column major, translation last). */
     public static final int RECORD_BYTES = 76;
+    private static final int FLAGS_OFFSET = 16;
     private static final int TRANSLATION_OFFSET = 64;
     private static final int[] COLUMN_MAJOR_4X3 = {0, 1, 2, 4, 5, 6, 8, 9, 10, 12, 13, 14};
 
@@ -44,6 +47,21 @@ public final class EntityRecords {
         byte[] since(int from) {
             return Arrays.copyOfRange(buf, from, count);
         }
+
+        /** Sets flags of the records from one byte to another, but for those that have one of the flags in unless. */
+        void mark(int from, int to, int flags, int unless) {
+            ByteBuffer patch = ByteBuffer.wrap(buf, 0, count).order(ByteOrder.LITTLE_ENDIAN);
+            for (int at = from + FLAGS_OFFSET; at < to; at += RECORD_BYTES) {
+                int now = patch.getInt(at);
+                if ((now & unless) == 0) {
+                    patch.putInt(at, now | flags);
+                }
+            }
+        }
+    }
+
+    /** The records (bytes from, to) that a model of the current entity made, drawn at this pose. */
+    private record Drawn(Object model, float[] pose, int from, int to) {
     }
 
     private static final class Recorded {
@@ -64,6 +82,11 @@ public final class EntityRecords {
     private int entity;
     private long frame;
     private byte[] again = new byte[RECORD_BYTES * 64];
+    /** The models of the current entity so far, for a second drawing of one of them (markModel). */
+    private final List<Drawn> drawn = new ArrayList<>();
+    private Object model;
+    private float[] modelPose;
+    private int modelBytes;
     private int entityBytes;
     private int entityCount;
 
@@ -95,8 +118,40 @@ public final class EntityRecords {
     public void beginEntity(int id) {
         entity = id;
         occurrences.clear();
+        drawn.clear();
+        model = null;
         entityBytes = records == null ? 0 : records.size();
         entityCount = count;
+    }
+
+    /** The parts until endModel are this model's (compared by identity), drawn at this pose (any numbers that are the same when it is drawn there again). */
+    public void beginModel(Object model, float[] pose) {
+        this.model = model;
+        modelPose = pose;
+        modelBytes = records == null ? 0 : records.size();
+    }
+
+    public void endModel() {
+        if (records != null && model != null && records.size() > modelBytes) {
+            drawn.add(new Drawn(model, modelPose, modelBytes, records.size()));
+        }
+        model = null;
+    }
+
+    /**
+     * The enchantment glint, where Minecraft draws it as the same model a second time: a flag of the parts that the current entity already has of this model at this pose
+     * (a shield's patterns included). As parts of its own the renderer would show an opaque shell of the glint's picture. unless: parts with one of these flags stay as
+     * they are. Nothing happens when the model is not there (a translator hid it).
+     */
+    public void markModel(Object model, float[] pose, int flags, int unless) {
+        if (records == null) {
+            return;
+        }
+        for (Drawn one : drawn) {
+            if (one.model == model && Arrays.equals(one.pose, pose)) {
+                records.mark(one.from, one.to, flags, unless);
+            }
+        }
     }
 
     /** The current entity's id. */

@@ -15,13 +15,27 @@ public final class NeutralMesh {
     public final int vertexCount;
     /** Triangles (three vertices each) instead of quads (four). */
     public final boolean triangles;
+    public final Kind kind;
+
+    /**
+     * SURFACE: quads or triangles. LEASH: the quads of a leash (untextured, see Strips.ribbon). LINES: line segments, two vertices each (see Strips.lines); triangles is
+     * false.
+     */
+    public enum Kind {
+        SURFACE, LEASH, LINES
+    }
 
     NeutralMesh(float[] positions, float[] uvs, int[] colors, int vertexCount, boolean triangles) {
+        this(positions, uvs, colors, vertexCount, triangles, Kind.SURFACE);
+    }
+
+    NeutralMesh(float[] positions, float[] uvs, int[] colors, int vertexCount, boolean triangles, Kind kind) {
         this.positions = positions;
         this.uvs = uvs;
         this.colors = colors;
         this.vertexCount = vertexCount;
         this.triangles = triangles;
+        this.kind = kind;
     }
 
     /** A new mesh of the given primitives (triangles or quads, by index) of this one, in their order; its arrays are its own. */

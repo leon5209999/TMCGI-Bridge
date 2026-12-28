@@ -27,6 +27,12 @@ public class RecordingVertexConsumer implements VertexConsumer {
         builder.begin(triangles);
     }
 
+    /** A new mesh of vertices as they come (a strip, lines): build gives them for core Strips. */
+    public void beginVertices() {
+        accepted = true;
+        builder.beginVertices();
+    }
+
     /** The mesh drawn since begin, or null (empty, too large, not whole primitives). */
     public NeutralMesh build() {
         return builder.build();

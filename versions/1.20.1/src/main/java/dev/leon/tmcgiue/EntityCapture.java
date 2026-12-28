@@ -12,6 +12,7 @@ import dev.leon.tmcgiue.core.TranslatorRegistry;
 import dev.leon.tmcgiue.core.VisibilityStore;
 import dev.leon.tmcgiue.core.MeshCache;
 import dev.leon.tmcgiue.core.NeutralMesh;
+import dev.leon.tmcgiue.core.Strips;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.geom.ModelPart;
@@ -763,7 +764,19 @@ public final class EntityCapture {
             }
         }
         for (CaptureBuffers.Capture capture : buffers.dirty()) {
-            if (!isGlint(capture.renderType)) {
+            if (capture.form != Form.SURFACE) {
+                NeutralMesh vertices = capture.build();
+                if (capture.form == Form.LEASH) {
+                    for (NeutralMesh shade : Strips.ribbon(vertices)) {
+                        recordMesh(capture.renderType, shade, 0);
+                    }
+                } else {
+                    NeutralMesh lines = Strips.lines(vertices, true);
+                    if (lines != null) {
+                        recordMesh(capture.renderType, lines, 0);
+                    }
+                }
+            } else if (!isGlint(capture.renderType)) {
                 NeutralMesh mesh = capture.build();
                 if (mesh != null) {
                     int before = inspecting() ? out.entityParts() : -1;
@@ -808,6 +821,10 @@ public final class EntityCapture {
         currentRenderType = renderTypeName(renderType);
         currentDrawnBy = drawer.getName();
         try {
+            if (mesh.kind != NeutralMesh.Kind.SURFACE) {
+                placeStrip(mesh);
+                return;
+            }
             int flags = flagsOf(renderType) | glint;
             if (glint != 0) {
                 textureOf(ItemRenderer.ENCHANTED_GLINT_ITEM);
@@ -859,6 +876,7 @@ public final class EntityCapture {
         final class Capture extends dev.leon.tmcgiue.platform.RecordingVertexConsumer {
             final RenderType renderType;
             boolean drawn;
+            Form form = Form.SURFACE;
 
             Capture(RenderType renderType) {
                 super(new dev.leon.tmcgiue.core.MeshBuilder(MeshCache.MAX_VERTICES));
@@ -881,6 +899,11 @@ public final class EntityCapture {
             }
             Capture capture = captures.computeIfAbsent(renderType, Capture::new);
             String mode = renderType.mode().name();
+            capture.form = formOf(renderType, mode);
+            if (capture.form != Form.SURFACE) {
+                capture.beginVertices();
+                return capture;
+            }
             capture.begin(mode.equals("TRIANGLES"), mode.equals("QUADS") || mode.equals("TRIANGLES"));
             return capture;
         }
@@ -912,6 +935,29 @@ public final class EntityCapture {
         @Override
         public void endLastBatch() {
         }
+    }
+
+    /** What the vertices of a capture buffer are: a surface (quads, triangles; other modes are not kept), a leash's triangle strip, a fishing line. */
+    private enum Form {
+        SURFACE, LEASH, LINE
+    }
+
+    /** The leash and the fishing line are the only strips and lines that are taken: what mods draw that way is left out, as before. */
+    private Form formOf(RenderType renderType, String mode) {
+        if (renderType == RenderType.leash()) {
+            return Form.LEASH;
+        }
+        if (mode.equals("LINE_STRIP") && currentSource instanceof net.minecraft.world.entity.projectile.FishingHook) {
+            // Its line is a LINE_STRIP; LINES is the hitbox that F3 + B shows.
+            return Form.LINE;
+        }
+        return Form.SURFACE;
+    }
+
+    /** A leash or a fishing line (core Strips): no texture; the leash is a surface like any other, a line has Minecraft's width on screen. */
+    private void placeStrip(NeutralMesh mesh) {
+        placeMesh(mesh, -1, mesh.kind == NeutralMesh.Kind.LINES
+            ? Strips.lineFlags(Minecraft.getInstance().getWindow().getWidth(), TmcgiSettings.renderScale()) : 0);
     }
 
     /** Records a mesh of custom geometry as a shape of the mesh cache, placed at its first vertex. */
@@ -977,12 +1023,7 @@ public final class EntityCapture {
     /**
      * The core asks for a shape to be defined, or replaced when it has an id: it becomes a cube frame like the others (the id is the cube's place in cubeFrames).
      * A renderer that gets a cube frame for an id it has takes the new shape and shows it on the next entity frame.
-     */
-    private int defineShape(int existing, int quads, float[] data, float cx, float cy, float cz) {
-        return defineShape(existing, quads, data, null, 0, cx, cy, cz);
-    }
-
-    /**
+     *
      * shapeFlags (ModelStore.SHAPE_*) other than 0 extend the CUBE frame: the count gets bit 15, a byte of the flags follows it, and with SHAPE_COLORS every corner
      * has a uint32 ARGB after its u v (colors holds four per quad).
      */
@@ -1232,9 +1273,32 @@ public final class EntityCapture {
             cubeCenters.add(new float[]{centre[0] / count, centre[1] / count, centre[2] / count});
             cubeFrames.add(buffer.array());
             // Bit 2: the see-through comes from the texture itself (stained glass), whatever the colour says.
-            parts.add(new ItemPart(id, texture, first.getTintIndex(), translucent ? 1 | 4 : 0));
+            parts.add(new ItemPart(id, texture, first.getTintIndex(), translucent && partlyTransparent(sprite.contents()) ? 1 | 4 : 0));
         }
         return parts;
+    }
+
+    /**
+     * Whether any pixel of a sprite is neither clear nor solid. This Minecraft draws every item that is not a block with a translucent render type, also a fishing rod or a sword
+     * whose pixels are all or nothing: as glass, the clear pixels of its square would still reflect, and it would look like a pane around the item. So the render type alone does not
+     * say it (26.3 decides by the sprite too: the layer of its quads).
+     */
+    private static boolean partlyTransparent(net.minecraft.client.renderer.texture.SpriteContents contents) {
+        try {
+            com.mojang.blaze3d.platform.NativeImage image = contents.originalImage;
+            for (int y = 0; y < image.getHeight(); y++) {
+                for (int x = 0; x < image.getWidth(); x++) {
+                    int alpha = image.getPixelRGBA(x, y) >>> 24;
+                    if (alpha != 0 && alpha != 255) {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        } catch (RuntimeException e) {
+            // Its pixels cannot be read: what the render type says.
+            return true;
+        }
     }
 
     private void recordPart(ModelPart model, PoseStack stack, RenderType renderType, TextureAtlasSprite sprite, int glint, int overlay, int color) {
@@ -1243,6 +1307,16 @@ public final class EntityCapture {
         boolean mask = out.recording() && isWaterMask(renderType);
         if (mask && REPORTED.add("mask-seen")) {
             TmcgiUeBridgeClient.LOGGER.info("Water mask submitted (texture of the model before it: {})", lastModelTexture);
+        }
+        // 1.20.1 PORT: the glint of worn armour is the same parts drawn once more, with the glint's render type (HumanoidArmorLayer.renderGlint). It is a flag of the parts under
+        // it; recorded as parts of its own it would be an opaque shell of the glint's picture. The parts that the armour piece does not show must not mark another piece's.
+        if (!mask && isGlint(renderType)) {
+            int over = flagsOf(renderType) & FLAG_GLINT_MASK;
+            if (out.recording() && model.visible) {
+                textureOf(over == FLAG_GLINT_ITEM ? ItemRenderer.ENCHANTED_GLINT_ITEM : ItemRenderer.ENCHANTED_GLINT_ENTITY);
+                out.markModel(model, poseOf(stack), over, FLAG_GLINT_MASK | NO_GLINT);
+            }
+            return;
         }
         // A new render type or sprite is a new model: a layer over the ones before it (26.3: one submitModel each).
         Object key = sprite != null ? sprite : renderType;
@@ -1284,6 +1358,7 @@ public final class EntityCapture {
             return;
         }
         currentRenderType = renderTypeName(renderType);
+        out.beginModel(model, poseOf(stack));
         stack.pushPose();
         if (mask) {
             lowerMask(stack);
@@ -1298,6 +1373,7 @@ public final class EntityCapture {
             walk(model, stack, texture, flags, overlay, color);
         } finally {
             maskSources = null;
+            out.endModel();
             currentRenderType = null;
             stack.popPose();
         }
@@ -1348,9 +1424,11 @@ public final class EntityCapture {
         }
         stack.pushPose();
         part.translateAndRotate(stack);
-        // 1.20.1 has no skipDraw: a part without cubes is only a joint.
-        for (ModelPart.Cube cube : cubes) {
-            emit(cube, stack, texture, flags, overlay, color);
+        // skipDraw: the part itself is not drawn, its children are (what a glowing layer of the warden leaves out).
+        if (!part.skipDraw) {
+            for (ModelPart.Cube cube : cubes) {
+                emit(cube, stack, texture, flags, overlay, color);
+            }
         }
         for (ModelPart child : children.values()) {
             walk(child, stack, texture, flags, overlay, color);
@@ -2386,6 +2464,8 @@ public final class EntityCapture {
     private static final int FLAG_GLINT_ARMOR = 0x800;
     private static final int FLAG_GLINT_ENTITY = 0xC00;
     private static final int FLAG_GLINT_MASK = 0xC00;
+    /** Parts with one of these flags are drawn with a material that has no glint (the guide and the glass master). */
+    private static final int NO_GLINT = 0x1000 | dev.leon.tmcgiue.core.ModelStore.FLAG_GLASS;
     /** True while the camera's own entity is recorded in first person. */
     private boolean shadowOnly;
     /** True while an entity drawn as a flat picture is recorded: see isFlat. */
@@ -2831,9 +2911,13 @@ public final class EntityCapture {
         return renderType.name.contains("water_mask");
     }
 
-    /** 1.20.1: the enchantment glint is a render type of its own drawn over the item or armour (VertexMultiConsumer); it becomes a flag of what is under it. */
+    /** 1.20.1: the enchantment glint is a render type of its own drawn over the item at the same time (VertexMultiConsumer) or over the armour after it (renderGlint); it becomes a flag of what is under it. */
     private static boolean isGlint(RenderType renderType) {
         return renderType.name.contains("glint");
+    }
+
+    private static float[] poseOf(PoseStack stack) {
+        return stack.last().pose().get(new float[16]);
     }
 
     /** Bit 0: blended (translucent), bit 1: drawn at full brightness (eyes, glowing layers). Bits 8 and 9 are added when it is written (withShadowFlags). */

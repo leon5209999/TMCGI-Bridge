@@ -4,7 +4,7 @@ Built from: the maintainer's tree, 2026-12-13
 Main Bridge: Minecraft 26.3, Beta0.3.1-patch2, handshake 0.3.1, API v4
 Rows: 437. Built by the porting skill's rules (reference/checklist.md, section 2), by a script; the counts below were checked by hand.
 
-Audit (stage 4): 437 of 437 rows — done 397, done differently 35, limitation 5, gap 0. The 26 rows new or changed since 2026-12-11 (exposure view, its settings, the HUD left out behind it, the renderer's start arguments, two lessons) were audited by reading both sources on 2026-12-13; the others keep their audit.
+Audit (stage 4): 437 of 437 rows — done 397, done differently 35, limitation 5, gap 0 (one in `EntityCapture` found and fixed 2026-12-26). The 26 rows new or changed since 2026-12-11 (exposure view, its settings, the HUD left out behind it, the renderer's start arguments, two lessons) were audited by reading both sources on 2026-12-13; the others keep their audit.
 
 Counts:
 - lang en_us.json: 229 keys = 185 in 108 rows (kinds screen, button, option, chat, toast, perf, inspect, translators, hud) + 37 setting values (preset, quality, upscalerMode, fog, cloud, farMode, distance: sub-checks of their setting rows) + 7 section labels (`header.*`: checked with their screen)
@@ -226,7 +226,7 @@ Columns: **Port: where** is what the script found in the port (a lead, not a ver
 | 192 | Class `DrawWatch` (has PORTING SHEET) | platform code | DrawWatch.java | done — DrawWatch (54 lines; main 54) | not run | not run |
 | 193 | Class `DynamicLights` | platform code | DynamicLights.java | done — DynamicLights (135 lines; main 137) | not run | not run |
 | 194 | Class `EmitterColor` | platform code | EmitterColor.java | done — EmitterColor (253 lines; main 265) | not run | not run |
-| 195 | Class `EntityCapture` (has PORTING SHEET) | platform code | EntityCapture.java | done differently — EntityCapture: 3 1.20.1 PORT note(s) | not run | not run |
+| 195 | Class `EntityCapture` (has PORTING SHEET) | platform code | EntityCapture.java | done differently — EntityCapture: 3 1.20.1 PORT note(s). Gap fixed 2026-12-26 (build f6ea390d…): `ModelPart.skipDraw` was not looked at (warden) | not run | not run |
 | 196 | Class `EntityCensus` | platform code | EntityCensus.java | done differently — EntityCensus (1.20.1): counts Minecraft's own calls of the world's drawing at their start, EntityCapture's run left out (PORT note) | not run | not run |
 | 197 | Class `ExtraViews` | platform code | ExtraViews.java | done — ExtraViews (162 lines; main 162) | not run | not run |
 | 198 | Class `FarLights` | platform code | FarLights.java | done — FarLights (405 lines; main 404) | not run | not run |
@@ -480,7 +480,7 @@ Columns: **Port: where** is what the script found in the port (a lead, not a ver
 | 421 | Lesson 8: Asking a tint provider without a level | lessons.md | applies (found on 1.20.1) | done — BlockExport decides "tinted" by a registered BlockColor provider | not run | not run |
 | 422 | Lesson 9: Models that change by place | lessons.md | applies (found on 1.20.1) | done — BlockExport.PlacedContext + ForwardingBakedModelMixin; faces culled with skipRendering | not run | not run |
 | 423 | Lesson 10: Partial tick while paused | lessons.md | applies (found on 1.20.1) | done — one partial tick helper using pausePartialTick while paused (TmcgiUeBridgeClient) | not run | not run |
-| 424 | Lesson 11: Overlays that write alpha 1 | lessons.md | applies (found on 1.20.1) | done — GuiVignetteMixin skips the vignette while the renderer's window shows the world (a limitation for the player) | not run | not run |
+| 424 | Lesson 11: Overlays that write alpha 1 | lessons.md | applies (found on 1.20.1) | done — GuiVignetteMixin skips the vignette while the renderer's window shows the world (a limitation for the player); `WinScreenMixin` keeps the alpha under the vignette of the end poem (missed at first, found in game) | not run | not run |
 | 425 | Lesson 12: Borderless fullscreen | lessons.md | applies (found on 1.20.1) | done — BorderlessWindowMixin; switched on with the renderer's window mode | not run | not run |
 | 426 | Lesson 13: Builder calls whose order matters | lessons.md | applies (found on 1.20.1) | done — CycleButtons.of (withValues before withInitialValue), all 14 buttons | not run | not run |
 | 427 | Lesson 14: Inspect without its call list | lessons.md | applies (found on 1.20.1) | done — EntityCapture notes every capture point's call for /tmcgi inspect (noteCall) | not run | not run |

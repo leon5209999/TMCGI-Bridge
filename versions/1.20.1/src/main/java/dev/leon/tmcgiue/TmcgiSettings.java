@@ -2,6 +2,7 @@ package dev.leon.tmcgiue;
 
 import dev.leon.tmcgiue.core.BridgeProtocol;
 import dev.leon.tmcgiue.core.SceneQueryStore;
+import dev.leon.tmcgiue.ui.WizardModel;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
@@ -50,9 +51,9 @@ public final class TmcgiSettings {
     /** The far lights' brightness (far.lightIntensity), in tenths: 0 to 6.0, 1.0 by default (the renderer's tmcgi.FarLights.Intensity; 6 until 0.3.0 was too bright). */
     static final int FAR_LIGHT_MIN = 0, FAR_LIGHT_MAX = 60, FAR_LIGHT_DEFAULT = 10;
     /** The sun's brightness in the overworld (weather.sunIntensity), in lux: UDS's "Sun Light Intensity". */
-    static final int SUN_MIN = 0, SUN_MAX = 2500, SUN_STEP = 10, SUN_DEFAULT = 250;
+    static final int SUN_MIN = 0, SUN_MAX = 2500, SUN_STEP = 10, SUN_DEFAULT = 240;
     /** The contrast kept in the highlights and in the shadows of the picture (local exposure), in hundredths: 1.00 leaves them as they are. */
-    static final int CONTRAST_MIN = 0, CONTRAST_MAX = 100, CONTRAST_STEP = 5, HIGHLIGHT_CONTRAST_DEFAULT = 10, SHADOW_CONTRAST_DEFAULT = 60;
+    static final int CONTRAST_MIN = 0, CONTRAST_MAX = 100, CONTRAST_STEP = 5, HIGHLIGHT_CONTRAST_DEFAULT = 60, SHADOW_CONTRAST_DEFAULT = 60;
     /** The exposure compensation (weather.exposureCompensation), in tenths of a stop: 1.0 is twice as bright, -1.0 half as bright. */
     static final int EXPOSURE_MIN = -30, EXPOSURE_MAX = 30, EXPOSURE_DEFAULT = 0;
     static final int[] CLOUD_MODES = {0, 1, 2, 3};
@@ -106,6 +107,8 @@ public final class TmcgiSettings {
     static String upscaler;
     static String upscalerMode;
     static String frameGeneration;
+    /** The upscaler's own denoiser (DLSS ray reconstruction, MetalFX's), for an upscaler that has one (DENOISED). The player's choice: rendererUpscaler is what is used. */
+    static boolean denoiser;
     static boolean lumen;
     static boolean megaLights;
     /** Cap the block lights (glowstone, torches...) and the translators' lights, together, that the renderer makes real lights of, and those with shadows, at lightLimitCount / lightShadowCount. Off: no cap, all with shadows. */
@@ -127,6 +130,13 @@ public final class TmcgiSettings {
      */
     private static final int SETTINGS_VERSION = 1;
     private static final String SETTINGS_VERSION_KEY = "settings.version";
+    /**
+     * The setup wizard (TmcgiWizard) that was gone through: WIZARD_VERSION once it was, WIZARD_NEW for settings that were new when the mod with the wizard first ran, and
+     * WIZARD_UPGRADED for settings from before it. Raise WIZARD_VERSION to show it to everyone again.
+     */
+    private static final String WIZARD_KEY = "wizard.version";
+    private static final int WIZARD_VERSION = 1, WIZARD_NEW = 0, WIZARD_UPGRADED = -1;
+    private static int wizardVersion = WIZARD_NEW;
     /** Unreal's motion blur. On is the engine's own default. */
     static boolean motionBlur;
     /** The colour that light takes through glass: not at all (the light goes through as it is), traced at half of the view's resolution, or at all of it. */
@@ -257,15 +267,32 @@ public final class TmcgiSettings {
     static final int STATUS_LUMEN = 8;
     static final int STATUS_MEGA_LIGHTS_ALLOWED = 16;
 
+    /** About which share of the window's resolution the renderer draws at before it is scaled up (the upscaler's usual shares, or the resolution setting). */
+    static float renderScale() {
+        if (upscaler.isEmpty()) {
+            return resolutionQuality / 100.0f;
+        }
+        return switch (upscalerMode) {
+            case "UltraQualityPlus" -> 0.83f;
+            case "UltraQuality" -> 0.77f;
+            case "Quality" -> 0.667f;
+            case "Balanced" -> 0.58f;
+            case "Performance" -> 0.5f;
+            case "UltraPerformance" -> 0.333f;
+            default -> 1.0f;
+        };
+    }
+
     /** A choice the renderer offers: an id that is kept and translated (upscalerMode.<id>), and the name to show without a translation. */
     record Choice(String id, String name) {
     }
 
     /**
      * An upscaler the renderer can use here (CAPABILITIES): its quality modes, its frame generation multipliers (none when it cannot generate frames), and the renderer's
-     * command line arguments that its frame generation needs.
+     * command line arguments that its frame generation needs. Then the renderer's id of the same upscaler with its own denoiser, empty when it has none, and whether that can be used
+     * on this machine (the renderer names it only then).
      */
-    record Upscaler(String id, String name, List<Choice> modes, List<Choice> frameGeneration, String frameGenerationLaunch) {
+    record Upscaler(String id, String name, List<Choice> modes, List<Choice> frameGeneration, String frameGenerationLaunch, String denoised, boolean denoiserSupported) {
         Choice mode(String id) {
             return modes.stream().filter(m -> m.id().equals(id)).findFirst().orElse(null);
         }
@@ -274,7 +301,17 @@ public final class TmcgiSettings {
     /** The upscalers the renderer last said it can use, empty before it did: the menu then offers none. */
     private static volatile List<Upscaler> upscalers = List.of();
 
+    /** A renderer has said what it can do here (upscalers is then its answer, also when it is empty). */
+    private static volatile boolean capabilitiesKnown;
+
+    static boolean capabilitiesKnown() {
+        return capabilitiesKnown;
+    }
+
     static final String FRAME_GENERATION_OFF = "Off";
+
+    /** The upscalers with a denoiser of their own, and the renderer's id for each with it on: the renderer has two upscalers there, the menu one and a switch. */
+    private static final Map<String, String> DENOISED = Map.of("dlss", "dlssrr", "metalfx", "metalfxdenoised");
 
     static {
         setDefaults();
@@ -307,6 +344,7 @@ public final class TmcgiSettings {
         upscaler = "";
         upscalerMode = "Quality";
         frameGeneration = FRAME_GENERATION_OFF;
+        denoiser = false;
         lumen = true;
         megaLights = true;
         lightLimit = true;
@@ -350,7 +388,8 @@ public final class TmcgiSettings {
         loaded = true;
         Properties p = new Properties();
         Path file = file();
-        if (Files.exists(file)) {
+        boolean known = Files.exists(file);
+        if (known) {
             try (InputStream in = Files.newInputStream(file)) {
                 p.load(in);
             } catch (IOException e) {
@@ -383,6 +422,14 @@ public final class TmcgiSettings {
         upscaler = p.getProperty("render.upscaler", upscaler).trim();
         upscalerMode = p.getProperty("render.upscalerMode", upscalerMode).trim();
         frameGeneration = p.getProperty("render.frameGeneration", frameGeneration).trim();
+        denoiser = bool(p, "render.denoiser", denoiser);
+        // Saved before the denoiser was a switch.
+        DENOISED.forEach((plain, denoised) -> {
+            if (upscaler.equals(denoised)) {
+                upscaler = plain;
+                denoiser = true;
+            }
+        });
         lumen = bool(p, "render.lumen", lumen);
         megaLights = bool(p, "render.megaLights", megaLights);
         lightLimit = bool(p, "render.lightLimit", lightLimit);
@@ -419,6 +466,7 @@ public final class TmcgiSettings {
             // The light count limit became on by default: older files have it off, the old default.
             lightLimit = true;
         }
+        wizardVersion = integer(p, WIZARD_KEY, known ? WIZARD_UPGRADED : WIZARD_NEW);
         launchedWithRayTracing = hardwareRayTracing;
         save();
     }
@@ -477,10 +525,12 @@ public final class TmcgiSettings {
         m.put("render.upscaler", upscaler);
         m.put("render.upscalerMode", upscalerMode);
         m.put("render.frameGeneration", frameGeneration);
+        m.put("render.denoiser", Boolean.toString(denoiser));
         m.put("render.lumen", Boolean.toString(lumen));
         m.put("render.megaLights", Boolean.toString(megaLights));
         m.put("render.lightLimit", Boolean.toString(lightLimit));
         m.put(SETTINGS_VERSION_KEY, Integer.toString(SETTINGS_VERSION));
+        m.put(WIZARD_KEY, Integer.toString(wizardVersion));
         m.put("render.lightLimitCount", Integer.toString(lightLimitCount));
         m.put("render.lightShadowCount", Integer.toString(lightShadowCount));
         m.put("render.lightShadowDistance", Integer.toString(lightShadowDistance));
@@ -522,6 +572,7 @@ public final class TmcgiSettings {
     /** The SETTINGS frame with every setting that the renderer applies while it runs (not those it takes when it starts: ray tracing, its window, its command line). */
     static byte[] frame() {
         Map<String, String> m = values();
+        m.remove(WIZARD_KEY);
         m.remove("render.hardwareRayTracing");
         m.remove("render.ueWindow");
         m.remove("render.rendererLaunch");
@@ -529,6 +580,8 @@ public final class TmcgiSettings {
         m.remove("weather.fogTrigger");
         m.remove("weather.fogChance");
         m.remove("api.translatorsOff");
+        m.put("render.upscaler", rendererUpscaler());
+        m.remove("render.denoiser");
         m.put("render.frameGeneration", effectiveFrameGeneration());
         m.put("render.rayLighting", Integer.toString(effectiveRayLighting()));
         m.put("render.softwareMegaLights", Boolean.toString(usesSoftwareMegaLights()));
@@ -671,6 +724,13 @@ public final class TmcgiSettings {
         return upscalers.stream().filter(u -> u.id().equals(upscaler)).findFirst().orElse(null);
     }
 
+    /** The renderer's id for the chosen upscaler: the one with the denoiser when that is on and can be used (or the renderer has not said yet what it can use). */
+    static String rendererUpscaler() {
+        Upscaler chosen = activeUpscaler();
+        boolean usable = chosen != null ? chosen.denoiserSupported() : upscalers.isEmpty();
+        return denoiser && usable ? DENOISED.getOrDefault(upscaler, upscaler) : upscaler;
+    }
+
     /** Chooses an upscaler (null for none: antiAliasingMethod again), keeping its mode and frame generation to ones it has. */
     static void chooseUpscaler(Upscaler chosen) {
         upscaler = chosen == null ? "" : chosen.id();
@@ -711,7 +771,12 @@ public final class TmcgiSettings {
         String without = launch ? readString(buffer) : "";
         List<Upscaler> out = new ArrayList<>();
         for (int i = 0; i < count; i++) {
-            out.add(new Upscaler(ids.get(i), names.get(i), modes.get(i), frames.get(i), launch ? readString(buffer) : ""));
+            String arguments = launch ? readString(buffer) : "";
+            if (DENOISED.containsValue(ids.get(i))) {
+                continue; // the switch of the upscaler it belongs to
+            }
+            String denoised = DENOISED.getOrDefault(ids.get(i), "");
+            out.add(new Upscaler(ids.get(i), names.get(i), modes.get(i), frames.get(i), arguments, denoised, ids.contains(denoised)));
         }
         return new Capabilities(List.copyOf(out), without);
     }
@@ -807,7 +872,9 @@ public final class TmcgiSettings {
      */
     static void onCapabilities(Capabilities capabilities) {
         Minecraft.getInstance().execute(() -> {
+            String told = rendererUpscaler();
             upscalers = capabilities.upscalers();
+            capabilitiesKnown = true;
             launchWithoutFrameGeneration = capabilities.launchWithoutFrameGeneration();
             String before = upscaler + "/" + upscalerMode + "/" + frameGeneration;
             if (!upscaler.isEmpty()) {
@@ -819,6 +886,10 @@ public final class TmcgiSettings {
             }
             if (!before.equals(upscaler + "/" + upscalerMode + "/" + frameGeneration)) {
                 save();
+            }
+            // Told before it was known that the denoiser cannot be used here: the plain one then.
+            if (activeUpscaler() != null && !told.equals(rendererUpscaler())) {
+                TmcgiUeBridgeClient.sendSettings(frame());
             }
         });
     }
@@ -885,7 +956,7 @@ public final class TmcgiSettings {
         // view distance, anti aliasing, shadow, global illumination, reflection, post process, texture, effects, shading, resolution, anti aliasing method, cloud mode,
         // volumetric fog, Lumen, MegaLights (1 or 0), translucent light
         {0, 0, 0, 0, 0, 0, 0, 0, 0, 50, 4, 0, 0, 0, 0, TRANSLUCENT_LIGHT_OFF},
-        {1, 1, 1, 1, 1, 1, 1, 1, 1, 50, 4, 1, 1, 1, 0, TRANSLUCENT_LIGHT_OFF},
+        {1, 1, 1, 1, 1, 1, 1, 1, 1, 50, 4, 1, 1, 1, 1, TRANSLUCENT_LIGHT_OFF},
         // High: global illumination High (2), not Epic (3).
         {2, 1, 2, 2, 3, 2, 2, 2, 2, 50, 4, 1, 1, 1, 1, TRANSLUCENT_LIGHT_HALF},
         {3, 3, 3, 3, 3, 3, 3, 3, 3, 50, 4, 2, 1, 1, 1, TRANSLUCENT_LIGHT_FULL},
@@ -924,15 +995,90 @@ public final class TmcgiSettings {
 
     /** The preset that the settings are exactly, or -1 (custom). */
     static int currentPreset() {
+        return upscaler.isEmpty() ? presetBesideUpscaler() : -1;
+    }
+
+    /** The preset that the settings are with any upscaler or none, or -1: the setup wizard has a page of its own for the upscaler. */
+    private static int presetBesideUpscaler() {
         for (int i = 0; i < PRESETS.length; i++) {
             int[] preset = PRESETS[i];
             if (viewDistanceQuality == preset[0] && antiAliasingQuality == preset[1] && shadowQuality == preset[2] && globalIlluminationQuality == preset[3]
                 && reflectionQuality == preset[4] && postProcessQuality == preset[5] && textureQuality == preset[6] && effectsQuality == preset[7]
-                && shadingQuality == preset[8] && resolutionQuality == preset[9] && antiAliasingMethod == preset[10] && upscaler.isEmpty() && cloudMode == preset[11]
+                && shadingQuality == preset[8] && resolutionQuality == preset[9] && antiAliasingMethod == preset[10] && cloudMode == preset[11]
                 && volumetricFog == (preset[12] != 0) && lumen == (preset[13] != 0) && megaLights == (preset[14] != 0) && translucentLight == preset[15]) {
                 return i;
             }
         }
         return -1;
+    }
+
+    // The setup wizard (TmcgiWizard).
+
+    static boolean wizardDone() {
+        return wizardVersion >= WIZARD_VERSION;
+    }
+
+    /** The settings are those of a first install, never gone through. */
+    static boolean wizardNew() {
+        return wizardVersion == WIZARD_NEW;
+    }
+
+    static WizardModel.Preset wizardPreset(int index) {
+        int[] preset = PRESETS[index];
+        return new WizardModel.Preset(preset[13] != 0, preset[14] != 0, preset[11], preset[12] != 0, preset[15]);
+    }
+
+    /** The settings as the wizard starts with them, without Minecraft's own (the render distance). */
+    static WizardModel.Choices wizardChoices() {
+        WizardModel.Choices c = new WizardModel.Choices();
+        c.ueWindow = ueWindow;
+        c.frameSync = frameSync;
+        c.preset = presetBesideUpscaler();
+        c.customLumen = lumen;
+        c.rayTracing = hardwareRayTracing;
+        c.rayLighting = rayLighting;
+        c.upscaler = upscaler;
+        c.upscalerMode = upscalerMode;
+        c.denoiser = denoiser;
+        c.frameGeneration = frameGeneration;
+        c.bakeThreads = bakeThreads;
+        c.farMode = farMode;
+        c.farDistance = farDistance;
+        c.farThreads = farThreads;
+        return c;
+    }
+
+    /**
+     * Keeps what the player chose in the wizard, which is then done. known: the renderer has said what it can do, so the upscaler was chosen from what works here; without
+     * it, the one from before stays. True when the renderer has to be started again (the caller does, once).
+     */
+    static boolean finishWizard(WizardModel.Choices c, boolean known) {
+        Map<String, String> before = values();
+        if (c.preset >= 0 && c.preset != presetBesideUpscaler()) {
+            applyPreset(c.preset);
+        }
+        frameSync = c.frameSync;
+        ueWindow = c.ueWindow;
+        hardwareRayTracing = c.rayTracing;
+        rayLighting = c.rayLighting;
+        upscaler = c.upscaler;
+        upscalerMode = c.upscalerMode;
+        denoiser = c.denoiser;
+        frameGeneration = c.frameGeneration;
+        if (known) {
+            // Sets what goes with it, and none for one that does not work here.
+            chooseUpscaler(activeUpscaler());
+        } else if (!upscaler.isEmpty()) {
+            antiAliasingMethod = 4;
+        }
+        bakeThreads = c.bakeThreads;
+        farMode = c.farMode;
+        farDistance = c.farDistance;
+        farThreads = c.farThreads;
+        boolean restart = pending || !before.equals(values());
+        pending = false;
+        wizardVersion = WIZARD_VERSION;
+        save();
+        return restart;
     }
 }

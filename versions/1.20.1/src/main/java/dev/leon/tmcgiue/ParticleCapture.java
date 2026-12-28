@@ -2,6 +2,7 @@ package dev.leon.tmcgiue;
 
 import dev.leon.tmcgiue.core.BridgeProtocol;
 import dev.leon.tmcgiue.core.BridgeConnection;
+import dev.leon.tmcgiue.core.SpriteIndex;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.Camera;
@@ -36,7 +37,8 @@ import java.util.concurrent.Executors;
  * Particles. Minecraft simulates them and puts every textured quad of a particle (also the ones of other mods) in a QuadParticleRenderState; this reads the
  * quads, exactly as Minecraft would draw them (position relative to the camera, the sprite's uv in its atlas, colour, light), and sends them as one PARTICLES
  * frame per rendered frame. The renderer only draws them. The atlases they use are put together from the sprites on a worker thread and sent once as ATLAS
- * frames; a particle whose atlas is not there yet is not sent. A particle drawn from a texture of its own (not an atlas) gets it as an atlas of one picture, uv 0 to 1.
+ * frames; a particle whose atlas is not there yet is not sent. Only the particle atlas goes as a whole: of the others (blocks, items), which a high resolution pack makes
+ * larger than a frame may be, each sprite a particle uses is sent as an atlas of one picture, uv 0 to 1 (SpriteIndex). So is a texture that is not an atlas.
  * Particles drawn with models, items or custom geometry are not quads: EntityCapture records them (recordParticleGroups). What is left out for longer than a
  * moment is written in the missed report (particles_dropped).
  * <p>
@@ -53,6 +55,10 @@ import java.util.concurrent.Executors;
 public final class ParticleCapture {
     /** What one frame may carry; more would be a storm nobody can read anyway. */
     private static final int MAX_QUADS = 8000;
+    /** The particle atlas goes as a whole up to this many texels (its png is at most 64 MB then; a frame may have 192 MB). */
+    private static final long MAX_WHOLE_ATLAS = 4096L * 4096L;
+    /** The longest side of a sprite's own picture: a larger sprite is thinned out (a particle is a tenth of a block large). */
+    private static final int MAX_PICTURE = 512;
 
     private final BridgeConnection connection;
     /** The atlas texture objects that were exported (a new object after a resource reload means the atlas has to be sent again). */
@@ -60,6 +66,8 @@ public final class ParticleCapture {
     private final Set<ResourceLocation> pending = ConcurrentHashMap.newKeySet();
     /** When an atlas that could not be put together may be tried again (nanoTime): during a resource reload its sprites are not there yet. */
     private final Map<ResourceLocation, Long> retryAt = new ConcurrentHashMap<>();
+    /** The atlases whose sprites are sent one by one, with what has been sent of them. */
+    private final Map<ResourceLocation, SpriteIndex<TextureAtlasSprite>> indexes = new java.util.HashMap<>();
     /** Since when (nanoTime) the groups of a texture have been left out, while they are; reported as dropped after DROPPED_AFTER. */
     private final Map<ResourceLocation, Long> leftOutSince = new ConcurrentHashMap<>();
     /** What was reported as dropped once already (more only while a report window is open). */
@@ -110,6 +118,7 @@ public final class ParticleCapture {
             exported.clear();
             pending.clear();
             retryAt.clear();
+            indexes.clear();
             leftOutSince.clear();
             sentEmpty = false;
         }
@@ -266,15 +275,15 @@ public final class ParticleCapture {
             dropped(atlas, "over_limit", typesOf(particles), String.valueOf(type));
             return;
         }
-        if (!atlasReady(atlas)) {
-            long now = System.nanoTime();
-            Long since = leftOutSince.putIfAbsent(atlas, now);
-            if (since != null && now - since > DROPPED_AFTER) {
-                dropped(atlas, Minecraft.getInstance().getTextureManager().getTexture(atlas) == null ? "texture_missing" : "texture_not_ready", typesOf(particles), String.valueOf(type));
-            }
+        TextureAtlas split = splitAtlas(atlas);
+        SpriteIndex<TextureAtlasSprite> index = split == null ? null : spriteIndex(atlas, split);
+        if (split == null ? !atlasReady(atlas) : index == null) {
+            notReady(atlas, particles, type);
             return;
         }
-        leftOutSince.remove(atlas);
+        if (split == null) {
+            leftOutSince.remove(atlas);
+        }
         quads.clear();
         java.util.List<String> types = hooked ? new java.util.ArrayList<>() : null;
         for (Particle particle : particles) {
@@ -302,12 +311,10 @@ public final class ParticleCapture {
         if (count <= 0) {
             return;
         }
-        byte[] name = atlas.toString().getBytes(StandardCharsets.UTF_8);
-        ByteBuffer buffer = ByteBuffer.allocate(2 + name.length + 1 + 4 + count * 88).order(ByteOrder.LITTLE_ENDIAN);
-        buffer.putShort((short) name.length).put(name).put((byte) (translucent ? 1 : 0));
-        int countAt = buffer.position();
-        buffer.putInt(count);
-        int written = 0;
+        // By atlas name: one group, or one for each sprite's picture.
+        Map<String, ByteArrayOutputStream> bodies = new java.util.LinkedHashMap<>();
+        String whole = atlas.toString();
+        int missing = 0;
         // The positions are relative to the camera (Particle.render subtracts the camera's place); make sure of it by looking at the first corner.
         boolean absolute = false;
         if (quads.x[0] * quads.x[0] + quads.y[0] * quads.y[0] + quads.z[0] * quads.z[0]
@@ -315,6 +322,16 @@ public final class ParticleCapture {
             absolute = true;
         }
         for (int quad = 0; quad < count; quad++) {
+            String name = whole;
+            if (index != null) {
+                SpriteIndex.Entry<TextureAtlasSprite> entry = index.find(quads.u, quads.v, quad * 4);
+                if (entry == null || !spriteReady(entry)) {
+                    missing++;
+                    continue;
+                }
+                entry.toPicture(quads.u, quads.v, quad * 4);
+                name = entry.name;
+            }
             // The middle of the quad, relative to the camera: where the particle is.
             double middleX = 0.0;
             double middleY = 0.0;
@@ -352,21 +369,32 @@ public final class ParticleCapture {
                     }
                 }
             }
+            record.clear();
             for (int corner = 0; corner < 4; corner++) {
                 int i = quad * 4 + corner;
-                buffer.putFloat(corners[corner * 3]).putFloat(corners[corner * 3 + 1]).putFloat(corners[corner * 3 + 2]);
-                buffer.putFloat(quads.u[i]).putFloat(quads.v[i]);
+                record.putFloat(corners[corner * 3]).putFloat(corners[corner * 3 + 1]).putFloat(corners[corner * 3 + 2]);
+                record.putFloat(quads.u[i]).putFloat(quads.v[i]);
             }
-            buffer.putInt(color).putFloat(emission);
-            written++;
+            record.putInt(color).putFloat(emission);
+            bodies.computeIfAbsent(name, key -> new ByteArrayOutputStream(88 * 32)).write(record.array(), 0, 88);
         }
-        if (written == 0) {
+        if (bodies.isEmpty() && missing > 0) {
+            notReady(atlas, particles, type);
             return;
         }
-        buffer.putInt(countAt, written);
-        groups.write(buffer.array(), 0, buffer.position());
-        groupCount++;
-        quadTotal += written;
+        if (index != null) {
+            leftOutSince.remove(atlas);
+        }
+        for (Map.Entry<String, ByteArrayOutputStream> entry : bodies.entrySet()) {
+            byte[] name = entry.getKey().getBytes(StandardCharsets.UTF_8);
+            byte[] body = entry.getValue().toByteArray();
+            ByteBuffer head = ByteBuffer.allocate(2 + name.length + 1 + 4).order(ByteOrder.LITTLE_ENDIAN);
+            head.putShort((short) name.length).put(name).put((byte) (translucent ? 1 : 0)).putInt(body.length / 88);
+            groups.write(head.array(), 0, head.position());
+            groups.write(body, 0, body.length);
+            groupCount++;
+            quadTotal += body.length / 88;
+        }
     }
 
     /** The type ids of the particles, as the missed report names them ("?" when not known). */
@@ -385,6 +413,18 @@ public final class ParticleCapture {
             return "?";
         }
         return String.join(",", distinct.size() > 4 ? List.copyOf(distinct).subList(0, 4) : distinct) + (distinct.size() > 4 ? ",..." : "");
+    }
+
+    /** One quad of a group: 4 x (x y z u v) floats, int32 argb colour, float emission. */
+    private final ByteBuffer record = ByteBuffer.allocate(88).order(ByteOrder.LITTLE_ENDIAN);
+
+    /** Particles left out in this frame because their picture has not been sent: reported once that has lasted. */
+    private void notReady(ResourceLocation atlas, java.util.Queue<Particle> particles, ParticleRenderType type) {
+        long now = System.nanoTime();
+        Long since = leftOutSince.putIfAbsent(atlas, now);
+        if (since != null && now - since > DROPPED_AFTER) {
+            dropped(atlas, Minecraft.getInstance().getTextureManager().getTexture(atlas) == null ? "texture_missing" : "texture_not_ready", typesOf(particles), String.valueOf(type));
+        }
     }
 
     private boolean hooked;
@@ -518,6 +558,101 @@ public final class ParticleCapture {
         return Math.max(0, own - LightTexture.block(world)) / 15.0f;
     }
 
+    /** The atlas at that place when its sprites are sent one by one; null for the particle atlas, which goes as a whole, and for a texture that is not an atlas. */
+    private static TextureAtlas splitAtlas(ResourceLocation location) {
+        TextureAtlas atlas = Minecraft.getInstance().getTextureManager().getTexture(location) instanceof TextureAtlas found ? found : null;
+        return atlas == null || location.equals(TextureAtlas.LOCATION_PARTICLES) && texels(atlas) <= MAX_WHOLE_ATLAS ? null : atlas;
+    }
+
+    private static long texels(TextureAtlas atlas) {
+        return (long) atlas.width * atlas.height;
+    }
+
+    /** The sprites of an atlas by their place, made again after a resource reload; null while the atlas has none. */
+    private SpriteIndex<TextureAtlasSprite> spriteIndex(ResourceLocation location, TextureAtlas atlas) {
+        Map<ResourceLocation, TextureAtlasSprite> sprites = atlas.texturesByName;
+        if (sprites == null || sprites.isEmpty()) {
+            return null;
+        }
+        SpriteIndex<TextureAtlasSprite> index = indexes.get(location);
+        if (index == null || index.source != sprites) {
+            index = new SpriteIndex<>(sprites);
+            for (TextureAtlasSprite sprite : sprites.values()) {
+                index.add(sprite, location + "#" + sprite.contents().name(), sprite.getU0(), sprite.getV0(), sprite.getU1(), sprite.getV1());
+            }
+            indexes.put(location, index);
+        }
+        return index;
+    }
+
+    /** Whether the sprite's picture has been sent. If not, it is copied here, and encoded and sent on the worker thread (once), as atlasReady does with an atlas. */
+    private boolean spriteReady(SpriteIndex.Entry<TextureAtlasSprite> entry) {
+        if (entry.sent) {
+            return true;
+        }
+        if (entry.sending || entry.failed && System.nanoTime() - entry.retryAt < 0) {
+            return false;
+        }
+        NativeImage copy = null;
+        try {
+            copy = picture(entry.sprite);
+        } catch (Exception | LinkageError e) {
+            if (!entry.failed) {
+                TmcgiUeBridgeClient.LOGGER.warn("The particle picture {} could not be made (it is tried again)", entry.name, e);
+            }
+        }
+        if (copy == null) {
+            entry.retryAt = System.nanoTime() + 2_000_000_000L;
+            entry.failed = true;
+            return false;
+        }
+        entry.sending = true;
+        NativeImage image = copy;
+        worker.execute(() -> {
+            try (image) {
+                sendAtlas(entry.name, image);
+                entry.sent = true;
+            } catch (Exception | LinkageError e) {
+                if (!entry.failed) {
+                    TmcgiUeBridgeClient.LOGGER.warn("The particle picture {} could not be sent (it is tried again)", entry.name, e);
+                }
+                entry.retryAt = System.nanoTime() + 2_000_000_000L;
+                entry.failed = true;
+            } finally {
+                entry.sending = false;
+            }
+        });
+        return false;
+    }
+
+    /** The first frame of the sprite in an image of its own, at most MAX_PICTURE large; null when its image is gone. On the render thread only (see assembleAtlas). */
+    private static NativeImage picture(TextureAtlasSprite sprite) throws Exception {
+        SpriteContents contents = sprite.contents();
+        NativeImage original = contents.originalImage;
+        if (original == null || original.pixels == 0L) {
+            return null;
+        }
+        int step = SpriteIndex.step(contents.width(), contents.height(), MAX_PICTURE);
+        int width = Math.max(1, contents.width() / step);
+        int height = Math.max(1, contents.height() / step);
+        NativeImage image = new NativeImage(NativeImage.Format.RGBA, width, height, true);
+        try {
+            if (step == 1) {
+                original.copyRect(image, 0, 0, 0, 0, width, height, false, false);
+            } else {
+                for (int y = 0; y < height; y++) {
+                    for (int x = 0; x < width; x++) {
+                        original.copyRect(image, x * step, y * step, x, y, 1, 1, false, false);
+                    }
+                }
+            }
+        } catch (Exception | LinkageError e) {
+            image.close();
+            throw e;
+        }
+        return image;
+    }
+
     /** Whether the atlas has been sent. If not, it is put together and sent on the worker thread (once). */
     private boolean atlasReady(ResourceLocation location) {
         AbstractTexture texture = Minecraft.getInstance().getTextureManager().getTexture(location);
@@ -560,7 +695,7 @@ public final class ParticleCapture {
             pending.add(location);
             worker.execute(() -> {
                 try (copy) {
-                    sendAtlas(location, copy);
+                    sendAtlas(location.toString(), copy);
                     exported.put(location, texture);
                     retryAt.remove(location);
                 } catch (Exception | LinkageError e) {
@@ -637,12 +772,12 @@ public final class ParticleCapture {
         return image;
     }
 
-    /** ATLAS 21: uint16 length + atlas name, int32 width, int32 height, uint32 size + png. On the worker thread, with the copy assembleAtlas made (nothing else frees it). */
-    private void sendAtlas(ResourceLocation location, NativeImage image) throws Exception {
+    /** ATLAS 21: uint16 length + atlas name, int32 width, int32 height, uint32 size + png. On the worker thread, with the copy assembleAtlas or picture made (nothing else frees it). */
+    private void sendAtlas(String location, NativeImage image) throws Exception {
         int width = image.getWidth();
         int height = image.getHeight();
         byte[] png = EntityCapture.encodePng(image);
-        byte[] name = location.toString().getBytes(StandardCharsets.UTF_8);
+        byte[] name = location.getBytes(StandardCharsets.UTF_8);
         ByteBuffer frame = ByteBuffer.allocate(5 + 2 + name.length + 8 + 4 + png.length).order(ByteOrder.LITTLE_ENDIAN);
         frame.putInt(frame.capacity() - 4).put((byte) BridgeProtocol.ATLAS);
         frame.putShort((short) name.length).put(name).putInt(width).putInt(height).putInt(png.length).put(png);

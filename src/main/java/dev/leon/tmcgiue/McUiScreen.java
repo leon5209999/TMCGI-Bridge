@@ -2,6 +2,7 @@ package dev.leon.tmcgiue;
 
 import dev.leon.tmcgiue.ui.UiCanvas;
 import dev.leon.tmcgiue.ui.UiHost;
+import dev.leon.tmcgiue.ui.UiImage;
 import dev.leon.tmcgiue.ui.UiKey;
 import dev.leon.tmcgiue.ui.UiView;
 import net.minecraft.client.gui.Font;
@@ -11,10 +12,24 @@ import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.texture.ExternalTextureProvider;
+import net.minecraft.client.renderer.texture.TextureResources;
+import net.minecraft.resources.Identifier;
+import com.mojang.blaze3d.Blaze3D;
 import com.mojang.blaze3d.platform.InputConstants;
+import com.mojang.blaze3d.platform.NativeImage;
+import com.mojang.blaze3d.systems.RenderSystem;
+import org.lwjgl.system.MemoryUtil;
+
+import java.net.URI;
+import java.nio.IntBuffer;
+import java.nio.file.Path;
 
 import java.util.ArrayDeque;
 import java.util.Deque;
+import java.util.HashMap;
+import java.util.Map;
 
 /**
  * The one adapter between Minecraft and the mod's own interface (the ui package, and the views built on it such as LutPickerView): a single Minecraft screen
@@ -26,6 +41,8 @@ final class McUiScreen extends Screen implements UiHost {
     private final Screen parent;
     private final Deque<UiView> views = new ArrayDeque<>();
     private boolean textInput;
+    /** The pictures the views draw (UiCanvas.image), on the graphics card. */
+    private final Map<UiImage, Picture> pictures = new HashMap<>();
 
     private McUiScreen(Screen parent, UiView root) {
         super(Component.empty());
@@ -59,15 +76,24 @@ final class McUiScreen extends Screen implements UiHost {
     }
 
     @Override
-    public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+    public void extractBackground(GuiGraphicsExtractor graphics) {
         // The world shows through.
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+    public void extractRenderState(GuiGraphicsExtractor graphics) {
         UiView view = view();
         if (view != null) {
-            view.render(new Canvas(graphics, font), mouseX, mouseY);
+            view.render(new Canvas(graphics, font, this), graphics.mouseX(), graphics.mouseY());
+        }
+        releaseUnused();
+    }
+
+    @Override
+    public void tick() {
+        UiView view = view();
+        if (view != null) {
+            view.tick();
         }
     }
 
@@ -169,7 +195,75 @@ final class McUiScreen extends Screen implements UiHost {
     public void removed() {
         // Also when the game replaces the screen (a disconnect): the input method is not left on.
         textInput(false, 0, 0, 0, 0);
+        pictures.values().forEach(Picture::release);
+        pictures.clear();
         super.removed();
+    }
+
+    /** Lets go of the pictures that this frame did not show. */
+    private void releaseUnused() {
+        pictures.values().removeIf(picture -> {
+            boolean unused = !picture.used;
+            picture.used = false;
+            if (unused) {
+                picture.release();
+            }
+            return unused;
+        });
+    }
+
+    private Picture picture(UiImage image) {
+        Picture picture = pictures.computeIfAbsent(image, Picture::new);
+        picture.used = true;
+        picture.update();
+        return picture;
+    }
+
+    /** A UiImage as one of the game's textures. */
+    private static final class Picture {
+        private static int count;
+        private final UiImage image;
+        private final Identifier id = Identifier.parse("tmcgi_ue_bridge:ui/picture" + count++);
+        private final NativeImage pixels;
+        private final TextureResources texture;
+        private int version = -1;
+        private boolean used;
+
+        Picture(UiImage image) {
+            this.image = image;
+            pixels = new NativeImage(NativeImage.Format.RGBA, image.width(), image.height(), true);
+            texture = TextureResources.from2dImage(() -> "TMCGI interface", pixels);
+            Minecraft.getInstance().getTextureManager().registerProvider(id, new ExternalTextureProvider(texture));
+        }
+
+        void update() {
+            if (version == image.version()) {
+                return;
+            }
+            version = image.version();
+            copy(image, MemoryUtil.memIntBuffer(pixels.getPointer(), image.width() * image.height()));
+            pixels.writeToGpuTexture(RenderSystem.getDevice().createCommandEncoder(), texture.texture());
+        }
+
+        void release() {
+            Minecraft.getInstance().getTextureManager().release(id);
+            texture.close();
+            pixels.close();
+        }
+    }
+
+    /** ARGB to the byte order of the game's images (red first). */
+    private static void copy(UiImage image, IntBuffer out) {
+        int[] argb = image.argb();
+        int count = image.width() * image.height();
+        int[] row = new int[image.width()];
+        for (int start = 0; start < count; start += row.length) {
+            for (int x = 0; x < row.length; x++) {
+                int color = argb[start + x];
+                row[x] = color & 0xFF00FF00 | (color & 0xFF) << 16 | color >> 16 & 0xFF;
+            }
+            out.put(start, row);
+        }
     }
 
     // UiHost.
@@ -218,6 +312,16 @@ final class McUiScreen extends Screen implements UiHost {
     }
 
     @Override
+    public void openLink(String url) {
+        Blaze3D.openUri(URI.create(url));
+    }
+
+    @Override
+    public void openFolder(Path folder) {
+        Blaze3D.openPath(folder);
+    }
+
+    @Override
     public void textInput(boolean on, int x0, int y0, int x1, int y1) {
         if (on) {
             if (!textInput) {
@@ -232,7 +336,7 @@ final class McUiScreen extends Screen implements UiHost {
     }
 
     /** UiCanvas over Minecraft's GUI drawing of this frame. */
-    private record Canvas(GuiGraphicsExtractor graphics, Font font) implements UiCanvas {
+    private record Canvas(GuiGraphicsExtractor graphics, Font font, McUiScreen screen) implements UiCanvas {
         @Override
         public int width() {
             return graphics.guiWidth();
@@ -266,6 +370,16 @@ final class McUiScreen extends Screen implements UiHost {
         @Override
         public String fit(String text, int width) {
             return font.plainSubstrByWidth(text, width);
+        }
+
+        @Override
+        public int pixelScale() {
+            return Minecraft.getInstance().getWindow().getGuiScale();
+        }
+
+        @Override
+        public void image(UiImage image, int x0, int y0, int x1, int y1) {
+            graphics.blit(screen.picture(image).id, x0, y0, x1, y1, 0.0f, 1.0f, 0.0f, 1.0f);
         }
 
         @Override

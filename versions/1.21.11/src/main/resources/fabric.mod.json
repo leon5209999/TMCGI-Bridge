@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "id": "tmcgi_ue_bridge",
+  "version": "${version}",
+  "name": "TMCGI UE Bridge",
+  "description": "Sends the loaded world and the camera to the TMCGI Unreal Engine renderer over a local TCP connection.",
+  "authors": ["Leon Li"],
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": {
+    "client": ["dev.leon.tmcgiue.TmcgiUeBridgeClient"]
+  },
+  "mixins": ["tmcgi_ue_bridge.mixins.json"],
+  "accessWidener": "tmcgi_ue_bridge.accesswidener",
+  "depends": {
+    "fabricloader": ">=0.19.3",
+    "minecraft": "~1.21.11",
+    "java": ">=21",
+    "fabric-api": "*"
+  }
+}

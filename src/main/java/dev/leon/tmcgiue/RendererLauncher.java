@@ -37,6 +37,11 @@ final class RendererLauncher {
 
     /** What went wrong with the renderer, for the chat: a key of TmcgiSettingsScreen.t, or null. */
     private static volatile String problem;
+    /** The renderer is not installed, did not start or ended for good. */
+    static boolean hasProblem() {
+        return problem != null;
+    }
+
     /** The connection to a server (or the integrated one) that the problem was last said for: said again in the next world joined. */
     private static Object toldConnection;
     private static String toldProblem;

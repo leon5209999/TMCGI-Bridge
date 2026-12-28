@@ -1,0 +1,9 @@
+The TMCGI renderer (the Unreal Engine program that the Bridge connects to) is not covered by the Bridge's MIT license.
+
+Copyright (c) 2026 Leon Li. All rights reserved.
+
+The renderer is distributed separately as a binary. Do not decompile, modify, patch or redistribute it.
+
+The renderer and the Unreal Engine technology in it are provided "as is". To the extent permitted by law, Leon Li and Epic Games, Inc. make no representations, warranties or conditions of any kind, express or implied, about them, and accept no liability arising from them or their use.
+
+TMCGI is not affiliated with or endorsed by Epic Games, Mojang or Microsoft.
